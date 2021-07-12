@@ -35,6 +35,7 @@ jobs:
             cd /var/www/velt-voice/
             git clean -fxd
             yarn install --frozen-lockfile --ignore-scripts --prefer-offline
+            yarn format
             yarn build
             screen -S voice-site -X quit
             screen -dmS voice-site yarn start
