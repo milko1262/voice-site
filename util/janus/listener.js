@@ -3,9 +3,9 @@ import { addClient, removeClient } from 'observables/clients';
 import { addFeed, findFeedById, janus$ } from 'observables/janus';
 import { addNode, removeNode } from 'observables/nodes';
 import { user$ } from 'observables/user';
-import { isNil } from 'ramda';
+import { isNil, props } from 'ramda';
 import { forkJoin } from 'rxjs';
-import { pluck, take } from 'rxjs/operators';
+import { map, pluck, take } from 'rxjs/operators';
 import Janus from './janus';
 
 const userRoom$ = user$.pipe(pluck('room'));
@@ -20,28 +20,30 @@ const audioPhysicsConfig = {
 };
 
 function addPeerClient(uuid, stream) {
-  audio$.pipe(take(1), pluck('audioContext')).subscribe((audioContext) => {
-    // Create panner node
-    const audioSource = audioContext.createMediaStreamSource(stream);
-    const node = new PannerNode(audioContext, audioPhysicsConfig);
+  audio$
+    .pipe(take(1), map(props(['audioContext', 'outputGainNode'])))
+    .subscribe(([audioContext, outputGainNode]) => {
+      // Create panner node
+      const audioSource = audioContext.createMediaStreamSource(stream);
+      const node = new PannerNode(audioContext, audioPhysicsConfig);
 
-    // default position is zero, facing south.
-    // note that for default cone values, orientation of speaker
-    // isn't significant
-    node.positionX.value = 0;
-    node.positionY.value = 0;
-    node.positionZ.value = 0;
+      // default position is zero, facing south.
+      // note that for default cone values, orientation of speaker
+      // isn't significant
+      node.positionX.value = 0;
+      node.positionY.value = 0;
+      node.positionZ.value = 0;
 
-    // Hook everything up
-    audioSource.connect(node);
-    node.connect(audioContext.destination);
+      // Hook everything up
+      node.connect(outputGainNode);
+      audioSource.connect(node);
 
-    // Add panner node
-    addNode({ uuid, node });
+      // Add panner node
+      addNode({ uuid, node });
 
-    // Create and display client
-    addClient({ uuid, stream });
-  });
+      // Create and display client
+      addClient({ uuid, stream });
+    });
 }
 
 function subscribeToFeed(remoteFeed, id, privateId, room, video) {

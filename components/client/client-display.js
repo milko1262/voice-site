@@ -20,10 +20,7 @@ const audioContext$ = audio$.pipe(
   map(prop('audioContext')),
   distinctUntilChanged()
 );
-const outputVolume$ = settings$.pipe(
-  pluck('outputVolume'),
-  distinctUntilChanged()
-);
+
 const outputDevice$ = settings$.pipe(
   pluck('outputDevice'),
   distinctUntilChanged()
@@ -33,6 +30,7 @@ function ClientDisplay({ client, closeSession }) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const [showStatus, setShowStatus] = useState(true);
+
   const activeUUID = useObservable(() => activeUUID$);
   const activeMuted = useObservable(() => activeMuted$, false);
   const containerRef = useRef();
@@ -82,13 +80,6 @@ function ClientDisplay({ client, closeSession }) {
   }, [client.stream]);
 
   useEffect(() => {
-    // Handle master volume change
-    const outputVolumeSubscription = outputVolume$.subscribe((outputVolume) => {
-      if (isNil(audioRef.current)) return;
-      console.info('Changing output volume to:', outputVolume);
-      audioRef.current.volume = outputVolume;
-    });
-
     // Handle output device change
     const outputDeviceSubscription = outputDevice$.subscribe(
       async (outputDevice) => {
@@ -108,7 +99,6 @@ function ClientDisplay({ client, closeSession }) {
 
     return () => {
       // Unsubscribe
-      outputVolumeSubscription.unsubscribe();
       outputDeviceSubscription.unsubscribe();
     };
   }, []);

@@ -1,3 +1,4 @@
+import { isNil } from 'ramda';
 import { take } from 'rxjs/operators';
 import nextApply from 'util/observable/next-apply';
 import { audio$ } from './audio';
@@ -48,7 +49,20 @@ function setInputVolume(volume) {
   applySetting({ inputVolume: volume });
 }
 
+function requestOutputVolume(volume) {
+  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
+    switchboardClient.requestConfigUpdate(
+      'outputVolume',
+      Math.max(volume / 100.0, 0)
+    );
+  });
+}
+
 function setOutputVolume(volume) {
+  audio$.pipe(take(1)).subscribe(({ audioContext, outputGainNode }) => {
+    console.info('Set output node:', volume);
+    outputGainNode.gain.setValueAtTime(volume, audioContext.currentTime);
+  });
   applySetting({ outputVolume: volume });
 }
 
@@ -70,5 +84,6 @@ export {
   setInputVolume,
   setOutputDevice,
   setOutputVolume,
+  requestOutputVolume,
   requestInputVolume,
 };

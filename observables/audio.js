@@ -10,6 +10,7 @@ const audio$ = new BehaviorSubject({
   mediaPublisher: null,
   mediaListener: null,
   audioContext: null,
+  outputGainNode: null,
   inputGainNode: null,
   audioMeter: null,
 });
@@ -40,10 +41,6 @@ function setAudioContext(audioContext) {
   applyAudio({ audioContext });
 }
 
-function setAudioMeter(audioMeter) {
-  applyAudio({ audioMeter });
-}
-
 function addListening(uuid) {
   audio$.pipe(take(1)).subscribe(({ listening }) => {
     const newListening = appendIfNotPresent(uuid, listening);
@@ -56,6 +53,10 @@ function removeListening(uuid) {
     const newListening = remove(uuid, listening);
     applyAudio({ listening: newListening });
   });
+}
+
+function setOutputGainNode(outputGainNode) {
+  applyAudio({ outputGainNode });
 }
 
 function setInputGainNode(gainNode) {
@@ -73,6 +74,6 @@ export {
   setMediaListener,
   setDataChannel,
   setAudioContext,
-  setAudioMeter,
+  setOutputGainNode,
   setInputGainNode,
 };

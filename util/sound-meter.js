@@ -33,7 +33,7 @@ export default function AudioMeter(
   processor.onaudioprocess = volumeAudioProcess;
   processor.clipping = false;
   processor.lastClip = 0;
-  processor.volume = 0;
+  processor.volume = 1;
   processor.clipLevel = clipLevel || 0.98;
   processor.averaging = averaging || 0.95;
   processor.clipLag = clipLag || 750;

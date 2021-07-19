@@ -5,13 +5,14 @@ import {
   clients$,
 } from 'observables/clients';
 import { clone, equals, isNil, not, prop, props } from 'ramda';
+import { audio$, setAudioContext, addPending } from 'observables/audio';
 import {
   setDeafened,
   setMuted,
   setInputVolume,
+  setOutputVolume,
   settings$,
 } from 'observables/settings';
-import { audio$, setAudioContext } from 'observables/audio';
 import nextApply from 'util/observable/next-apply';
 import { map, pluck, take } from 'rxjs/operators';
 import { setRoom, setUsername, user$ } from 'observables/user';
@@ -122,7 +123,7 @@ const userUUID$ = user$.pipe(take(1), pluck('uuid'));
 const dataChannel$ = audio$.pipe(take(1), pluck('dataChannel'));
 const userSettings$ = settings$.pipe(
   take(1),
-  map(props(['muted', 'deafened']))
+  map(props(['muted', 'deafened', 'outputVolume', 'inputVolume']))
 );
 
 function handleMessage(event) {
@@ -201,27 +202,15 @@ function handleMessage(event) {
     case 'joinRoom': {
       const { room } = message;
       console.info('Message to join room:', room);
-      janus$.pipe(take(1), pluck('client')).subscribe(async (client) => {
-        if (!isNil(room)) {
-          // Detach feeds
-          const feeds = await takeLatest(janus$.pipe(pluck('feeds')));
-          await Promise.all(feeds.map((feed) => feed.detach()));
-          nextApply(janus$, { feeds: [] });
-
-          // Detach publisher
-          const videoRoom = await takeLatest(janus$.pipe(pluck('videoRoom')));
-          if (videoRoom) await videoRoom.detach();
-        }
-
-        // Assign new room and connect again
-        setRoom(room);
+      setRoom(room);
+      janus$.pipe(take(1), pluck('client')).subscribe((client) => {
         client.connect();
       });
       break;
     }
     case 'updateConfig': {
+      let { muted, deafened, inputVolume, outputVolume } = message.config;
       console.info('Received message to update config:', message.config);
-      let { muted, deafened, inputVolume } = message.config;
 
       // Convert values
       // They all come as strings in the config so need manually converted
@@ -230,7 +219,11 @@ function handleMessage(event) {
 
       forkJoin([dataChannel$, userUUID$, userSettings$]).subscribe(
         ([dataChannel, uuid, settings]) => {
-          const [currentMuted, currentDeafened, currentInputVolume] = settings;
+          const [currentMuted, currentDeafened, currentOutputVolume, currentInputVolume] = settings;
+          if (outputVolume !== currentOutputVolume) {
+            // Update volume
+            setOutputVolume(outputVolume);
+          }
 
           if (currentInputVolume !== inputVolume) {
             // Update input volume
@@ -240,6 +233,7 @@ function handleMessage(event) {
           if (!dataChannel || !dataChannel.isOpen()) {
             setMuted(muted);
             setDeafened(deafened);
+            console.info('Data channel not open.');
             return;
           }
 

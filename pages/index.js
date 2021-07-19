@@ -5,6 +5,7 @@ import Head from 'next/head';
 import {
   audio$,
   setAudioContext,
+  setOutputGainNode,
   setInputGainNode,
   setSwitchboardClient,
 } from 'observables/audio';
@@ -52,6 +53,11 @@ function Home() {
 
     // Resume audio context within user intereaction on the page
     window.addEventListener('click', handleClickResume);
+
+    const gainNode = audioContext.createGain();
+    gainNode.gain.value = 1.0;
+    gainNode.connect(audioContext.destination);
+    setOutputGainNode(gainNode);
 
     // Resume audio context within user intereaction on the page
     window.addEventListener('click', handleClickResume);

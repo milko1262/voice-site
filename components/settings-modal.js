@@ -4,7 +4,7 @@ import { distinct, map, distinctUntilChanged } from 'rxjs/operators';
 import {
   settings$,
   setInputDevice,
-  setOutputVolume,
+  requestOutputVolume,
   setOutputDevice,
   requestInputVolume,
 } from 'observables/settings';
@@ -48,6 +48,11 @@ const devicesPipe$ = settings$.pipe(
   distinct()
 );
 
+const outputVolume$ = settings$.pipe(
+  map(prop('outputVolume')),
+  distinctUntilChanged()
+);
+
 const inputVolume$ = settings$.pipe(
   map(prop('inputVolume')),
   distinctUntilChanged()
@@ -57,11 +62,16 @@ function SettingsModal() {
   const devices = useObservable(() => devicesPipe$);
   const [inputDevices, setInputDevices] = useState(['Default']);
   const [outputDevices, setOutputDevices] = useState(['Default']);
+  const [outputVolumePercentage, setOutputVolumePercentage] = useState(100);
   const [inputVolume, setInputVolume] = useState(100);
 
   useEffect(() => {
+    const outputVolumeSub = outputVolume$.subscribe((outputVolume) => {
+      setOutputVolumePercentage(Math.round(outputVolume * 100.0));
+    });
+
     const inputVolumeSub = inputVolume$.subscribe((volume) => {
-      setInputVolume(volume * 100.0);
+      setInputVolume(Math.round(volume * 100.0));
     });
 
     async function fetchAudioDevices() {
@@ -77,12 +87,13 @@ function SettingsModal() {
     fetchAudioDevices();
 
     return () => {
+      outputVolumeSub.unsubscribe();
       inputVolumeSub.unsubscribe();
     };
   }, []);
 
   function handleOutputVolumeChange(volume) {
-    setOutputVolume(volume);
+    requestOutputVolume(volume);
   }
 
   function handleInputVolumeChange(volume) {
@@ -108,7 +119,7 @@ function SettingsModal() {
             <span>Master Volume</span>
             <Slider
               className="mt-2"
-              initial={100}
+              initial={outputVolumePercentage}
               min={0}
               max={100}
               onChange={handleOutputVolumeChange}
