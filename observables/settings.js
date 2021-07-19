@@ -1,13 +1,15 @@
 import { isNil } from 'ramda';
-import { take } from 'rxjs/operators';
+import { pluck, take, takeWhile } from 'rxjs/operators';
 import nextApply from 'util/observable/next-apply';
 import { audio$ } from './audio';
+import { janus$ } from './janus';
 
 const { BehaviorSubject } = require('rxjs');
 
 const settings$ = new BehaviorSubject({
   muted: false,
   deafened: false,
+  wasMutedOffDeafend: false,
   inputVolume: 1,
   outputVolume: 1,
   inputDevice: 'Default',
@@ -23,7 +25,23 @@ function requestMute(muted) {
 }
 
 function setMuted(muted) {
+  janus$
+    .pipe(takeWhile(({ videoRoom }) => !isNil(videoRoom)))
+    .subscribe(({ videoRoom }) => {
+      if (muted) videoRoom.muteAudio();
+      else videoRoom.unmuteAudio();
+    });
+
   applySetting({ muted });
+
+  if (!muted) {
+    settings$.pipe(take(1)).subscribe(({ wasMutedOffDeafend }) => {
+      if (!wasMutedOffDeafend) return;
+      setDeafened(false);
+      requestDeafen(false);
+      applySetting({ wasMutedOffDeafend: false });
+    });
+  }
 }
 
 function requestDeafen(deafened) {
@@ -33,7 +51,28 @@ function requestDeafen(deafened) {
 }
 
 function setDeafened(deafened) {
+  settings$.pipe(take(1)).subscribe(({ muted, wasMutedOffDeafend }) => {
+    if (!deafened) {
+      if (wasMutedOffDeafend && muted) {
+        setMuted(false);
+        requestMute(false);
+      }
+      applySetting({ wasMutedOffDeafend: false });
+      return;
+    }
+    if (muted) return;
+    setMuted(true);
+    requestMute(true);
+    applySetting({ wasMutedOffDeafend: true });
+  });
+
   applySetting({ deafened });
+
+  audio$.pipe(take(1), pluck('audioContext')).subscribe((audioContext) => {
+    if (deafened && audioContext.state === 'running') audioContext.suspend();
+    else if (!deafened && audioContext.state === 'suspended')
+      audioContext.resume();
+  });
 }
 
 function requestInputVolume(volume) {
