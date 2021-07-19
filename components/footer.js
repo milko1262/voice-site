@@ -2,6 +2,7 @@ import { forwardRef, useRef, useState } from 'react';
 import clsx from 'clsx';
 import TermsOfServiceModal from 'components/terms-of-service';
 import PrivacyPolicyModal from 'components/privacy-policy';
+import ReportModal from 'components/report';
 
 function QuickLink({ className, text, href }) {
   return (
@@ -65,11 +66,39 @@ const PrivacyPolicyLink = forwardRef(({ open, onClick, closeModal }, ref) => (
 
 PrivacyPolicyLink.displayName = 'PrivacyPolicyLink';
 
+const ReportTicketLink = forwardRef(({ open, onClick, closeModal }, ref) => (
+  <div ref={ref} className="relative">
+    <button
+      className="focus:outline-none underline"
+      aria-label="Privacy Policy"
+      type="button"
+      onClick={onClick}
+    >
+      Report
+    </button>
+    <div
+      className={clsx(
+        'fixed pin overflow-auto flex top-0 left-0 h-full w-full transition-all duration-150',
+        {
+          'opacity-0 scale-75 -z-1': !open,
+          'opacity-100 z-20': open,
+        }
+      )}
+    >
+      <ReportModal closeModal={closeModal} />
+    </div>
+  </div>
+));
+
+ReportTicketLink.displayName = 'ReportTicketLink';
+
 const Footer = () => {
   const [openTermsModal, setOpenTermsModal] = useState(false);
   const [openPrivacyModal, setOpenPrivacyModal] = useState(false);
+  const [openReportModal, setOpenReportModal] = useState(false);
   const termsLink = useRef();
   const privacyLink = useRef();
+  const reportLink = useRef();
 
   return (
     <footer className="relative py-8 px-6 bg-secondary-100 rounded-t-lg lg:py-14 lg:flex lg:justify-center lg:items-start lg:rounded-t-3xl">
@@ -93,6 +122,13 @@ const Footer = () => {
             closeModal={() => setOpenPrivacyModal(false)}
             open={openPrivacyModal}
             onClick={() => setOpenPrivacyModal(true)}
+          />
+          <span className="mx-2">|</span>
+          <ReportTicketLink
+            ref={reportLink}
+            closeModal={() => setOpenReportModal(false)}
+            open={openReportModal}
+            onClick={() => setOpenReportModal(true)}
           />
         </div>
       </div>
