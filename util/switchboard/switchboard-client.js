@@ -5,13 +5,15 @@ import {
   clients$,
 } from 'observables/clients';
 import { clone, equals, isNil, not, prop, props } from 'ramda';
-import { addPending, audio$, setAudioContext } from 'observables/audio';
-import handleRoomChange from 'util/janus/room/room-change-handler';
+import { audio$, setAudioContext } from 'observables/audio';
 import { setDeafened, setMuted, settings$ } from 'observables/settings';
 import nextApply from 'util/observable/next-apply';
 import { map, pluck, take } from 'rxjs/operators';
-import { setUsername, user$ } from 'observables/user';
+import { setRoom, setUsername, user$ } from 'observables/user';
 import { forkJoin } from 'rxjs';
+import { nodes$, removeNode, updateNode } from 'observables/nodes';
+import { janus$ } from 'observables/janus';
+import takeLatest from 'util/observable/take-latest';
 import {
   calculateDistance,
   calculateForwardDirectionVector,
@@ -57,25 +59,34 @@ function updateUserPosition(position) {
 }
 
 function updatePeerPosition(client, position) {
-  // Don't update position if panner node is not initialized
-  if (!client || !client.node) return;
+  if (!client) return;
 
   const { player: uuid, x, y, z } = position;
-  const newNode = clone(client.node);
-  const forwardVector = calculateForwardDirectionVector(position);
 
-  // Update coordinates
-  newNode.positionX.value = x;
-  newNode.positionY.value = y;
-  newNode.positionZ.value = z;
+  // Don't update position if panner node is not initialized
+  nodes$
+    .pipe(
+      take(1),
+      map((nodes) => nodes.find((current) => current.uuid === uuid))
+    )
+    .subscribe((clientNode) => {
+      if (!clientNode || !clientNode.node) return;
+      const newNode = clone(clientNode.node);
+      const forwardVector = calculateForwardDirectionVector(position);
 
-  // Update forward direction
-  newNode.orientationX.value = forwardVector.x;
-  newNode.orientationY.value = forwardVector.y;
-  newNode.orientationZ.value = forwardVector.z;
+      // Update coordinates
+      newNode.positionX.value = x;
+      newNode.positionY.value = y;
+      newNode.positionZ.value = z;
 
-  // Update client node
-  updateClient(uuid, { node: newNode });
+      // Update forward direction
+      newNode.orientationX.value = forwardVector.x;
+      newNode.orientationY.value = forwardVector.y;
+      newNode.orientationZ.value = forwardVector.z;
+
+      // Update client node
+      updateNode(uuid, { node: newNode });
+    });
 }
 
 function initializeUserClient(uuid, token, room) {
@@ -165,20 +176,15 @@ function handleMessage(event) {
 
             const { player: uuid, player_name: username } = position;
 
-            clients$.pipe(take(1)).subscribe((clients) => {
-              let currentClient = clients.find(
+            clients$.pipe(take(1)).subscribe(async (clients) => {
+              const currentClient = clients.find(
                 (client) => client.uuid === uuid
               );
 
-              // Add new peer client if not found
-              if (isNil(currentClient)) {
-                currentClient = addClient({ uuid, username });
-                console.info('Added new client:', currentClient);
+              if (isNil(currentClient)) return;
 
-                // Listen to users
-                addPending(uuid);
-                console.info('Added to pending:', uuid);
-              }
+              // Update client if username not present
+              if (!currentClient.username) updateClient(uuid, { username });
 
               // Update positions
               updatePeerPosition(currentClient, position);
@@ -190,7 +196,22 @@ function handleMessage(event) {
     case 'joinRoom': {
       const { room } = message;
       console.info('Message to join room:', room);
-      handleRoomChange(room);
+      janus$.pipe(take(1), pluck('client')).subscribe(async (client) => {
+        if (!isNil(room)) {
+          // Detach feeds
+          const feeds = await takeLatest(janus$.pipe(pluck('feeds')));
+          await Promise.all(feeds.map((feed) => feed.detach()));
+          nextApply(janus$, { feeds: [] });
+
+          // Detach publisher
+          const videoRoom = await takeLatest(janus$.pipe(pluck('videoRoom')));
+          if (videoRoom) await videoRoom.detach();
+        }
+
+        // Assign new room and connect again
+        setRoom(room);
+        client.connect();
+      });
       break;
     }
     case 'updateConfig': {

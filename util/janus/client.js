@@ -1,0 +1,37 @@
+import Janus from './janus';
+import publishFeed from './publisher';
+
+export default function createJanusClient(token) {
+  let janus;
+
+  async function initialize() {
+    return new Promise((resolve) =>
+      Janus.init({
+        debug: true,
+        dependencies: Janus.useDefaultDependencies(),
+        callback: () => resolve(),
+      })
+    );
+  }
+
+  async function connect() {
+    janus = new Janus({
+      token,
+      server: 'wss://vapi.veltpvp.com/janus',
+      iceServers: [
+        {
+          urls: 'stun:stun.veltpvp.com:19302',
+        },
+      ],
+      success: () => publishFeed(janus),
+      error: () => Janus.error('Failed to connect to janus'),
+      destroyed: () => Janus.error('Janus client was destroyed'),
+    });
+  }
+
+  function getClient() {
+    return janus;
+  }
+
+  return { initialize, connect, getClient };
+}

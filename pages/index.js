@@ -7,13 +7,13 @@ import {
   setAudioContext,
   setSwitchboardClient,
 } from 'observables/audio';
+import { setClient } from 'observables/janus';
 import { user$ } from 'observables/user';
 import { prop } from 'ramda';
 import { useEffect, useState } from 'react';
-import { asyncScheduler } from 'rxjs';
 import { map, pluck, take } from 'rxjs/operators';
 import { createAudioContext } from 'util/audio';
-import createJanusClient from 'util/janus/janus-client';
+import createJanusClient from 'util/janus/client';
 import takeLatest from 'util/observable/take-latest';
 import createSwitchboardClient from 'util/switchboard/switchboard-client';
 
@@ -47,37 +47,37 @@ function Home() {
     const audioContext = createAudioContext();
     setAudioContext(audioContext);
 
+    // Resume audio context within user intereaction on the page
+    window.addEventListener('click', handleClickResume);
+
     // Connect to switchboard
-    asyncScheduler.schedule(() => {
-      console.info('Connecting to switchboard client');
-      const switchboardClient = createSwitchboardClient();
-      setSwitchboardClient(switchboardClient);
-    });
+    console.info('Connecting to switchboard client');
+    const switchboardClient = createSwitchboardClient();
+    setSwitchboardClient(switchboardClient);
 
     // Connect to janus
-    asyncScheduler.schedule(() => {
-      userToken$.pipe(take(1)).subscribe(async (token) => {
-        if (!token) {
-          console.info('No token provided. Skipping connection step.');
-          return;
-        }
+    userToken$.pipe(take(1)).subscribe(async (token) => {
+      if (!token) {
+        console.info('No token provided. Skipping connection step.');
+        return;
+      }
 
-        if (janusClient && janusClient.isConnected()) {
-          console.info('Disconnecting previous client');
-          await janusClient.disconnect();
-        }
+      if (janusClient && janusClient.isConnected()) {
+        console.info('Disconnecting from janus');
+        await janusClient.disconnect();
+      }
 
-        // Connect and assign janus client
-        console.info('Creating janus client');
-        const client = createJanusClient(token);
-        console.info('Connecting to janus');
-        client.connect();
-        setJanusClient(client);
+      console.info('Creating janus client');
+      const client = createJanusClient(token);
 
-        // Resume audio context within user intereaction on the page
-        window.addEventListener('click', handleClickResume);
-      });
+      console.info('Connecting to janus');
+      await client.initialize();
+
+      // Initialize clients
+      setClient(client);
+      setJanusClient(client);
     });
+
     return () => {
       window.removeEventListener('click', handleClickResume);
       closeSession();

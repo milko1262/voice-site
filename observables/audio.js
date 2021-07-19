@@ -11,8 +11,6 @@ const audio$ = new BehaviorSubject({
   mediaListener: null,
   audioContext: null,
   audioMeter: null,
-  pendingListen: [],
-  listening: [],
 });
 
 const applyAudio = nextApply(audio$);
@@ -59,26 +57,10 @@ function removeListening(uuid) {
   });
 }
 
-function addPending(uuid) {
-  audio$.pipe(take(1)).subscribe(({ pendingListen }) => {
-    const newPending = appendIfNotPresent(uuid, pendingListen);
-    applyAudio({ pendingListen: newPending });
-  });
-}
-
-function removePending(uuid) {
-  audio$.pipe(take(1)).subscribe(({ pendingListen }) => {
-    const newPending = remove(uuid, pendingListen);
-    applyAudio({ pendingListen: newPending });
-  });
-}
-
 export {
   audio$,
   addListening,
   removeListening,
-  addPending,
-  removePending,
   setSession,
   setSwitchboardClient,
   setMediaPublisher,

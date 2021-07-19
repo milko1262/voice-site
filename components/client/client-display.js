@@ -8,6 +8,7 @@ import { settings$ } from 'observables/settings';
 import { distinctUntilChanged, map, pluck } from 'rxjs/operators';
 import { useObservable } from 'rxjs-hooks';
 import { findDeviceByLabel } from 'util/audio';
+import takeLatest from 'util/observable/take-latest';
 import Slider from '../slider';
 import ClientInput from './client-input';
 import ClientAvatar from './client-avatar';
@@ -34,58 +35,52 @@ function ClientDisplay({ client, closeSession }) {
   const [showStatus, setShowStatus] = useState(true);
   const activeUUID = useObservable(() => activeUUID$);
   const activeMuted = useObservable(() => activeMuted$, false);
-  const audioContext = useObservable(() => audioContext$, false);
-  const container = useRef();
-  const audioRef = useRef();
+  const containerRef = useRef();
   const analyzerRef = useRef();
-
-  // async function analyzeStream() {
-  //   if (analyzerRef.current) clearTimeout(analyzerRef.current);
-  //   const { username } = client;
-  //   console.info(`Analyzer for client ${username}`);
-  //   console.info(`Duration: ${audioRef.current?.duration}`);
-  //   console.info(`Paused: ${audioRef.current?.paused}`);
-  //   console.info(`Context state ${audioContext.state}`);
-  //   analyzerRef.current = setTimeout(analyzeStream, 10000);
-  // }
+  const audioRef = useRef();
 
   // Handle stream change
   useEffect(() => {
     const { stream } = client;
+    console.info('Running stream attach effect for:', client);
+    console.info('Stream:', stream);
+    if (!stream) return undefined;
 
-    if (!audioContext || !stream) return undefined;
+    async function attachStream() {
+      const audioContext = await takeLatest(audioContext$);
 
-    console.info('Started speech analyzer');
-    const options = {};
-    const speechEvents = hark(stream, options);
+      console.info('Started speech analyzer');
+      const options = {};
+      const speechEvents = hark(stream, options);
 
-    speechEvents.on('speaking', () => {
-      setIsSpeaking(true);
-    });
+      speechEvents.on('speaking', () => {
+        setIsSpeaking(true);
+      });
 
-    speechEvents.on('stopped_speaking', () => {
-      setIsSpeaking(false);
-    });
+      speechEvents.on('stopped_speaking', () => {
+        setIsSpeaking(false);
+      });
 
-    console.info('Updating audio stream');
-    console.info('Audio ref:', audioRef.current);
-    if (!audioRef.current) return undefined;
-    console.info('Playing audio stream:', stream);
-    audioRef.current.srcObject = stream;
+      if (!audioRef.current) {
+        console.info('No audio ref. Skipping audio.');
+        return;
+      }
 
-    console.info('Analyzing stream');
-    // analyzeStream();
+      console.info('Playing audio stream:', stream);
+      audioRef.current.srcObject = stream;
 
-    if (audioContext.state === 'suspended') {
-      console.info('Resuming audio context');
-      audioContext.resume();
+      if (audioContext.state === 'suspended') {
+        console.info('Resuming audio context');
+        audioContext.resume();
+      }
     }
 
+    attachStream();
     return () => {
       // Stop analyzer
       clearTimeout(analyzerRef.current);
     };
-  }, [client.stream, audioContext]);
+  }, [client.stream]);
 
   useEffect(() => {
     // Handle master volume change
@@ -124,7 +119,7 @@ function ClientDisplay({ client, closeSession }) {
   const clientType = isUser ? 'self' : 'peer';
 
   useEffect(() => {
-    if (!container) return;
+    if (!containerRef) return;
     setTimeout(() => setShowStatus(false), 10000);
   }, [isUser]);
 
@@ -135,7 +130,7 @@ function ClientDisplay({ client, closeSession }) {
 
   return (
     <div
-      ref={container}
+      ref={containerRef}
       className={clsx(
         'mt-2 z-10 p-2 justify-between items-center rounded-lg shadow-sm bg-primary-200',
         'sm:m-0',
@@ -199,8 +194,8 @@ function ClientDisplay({ client, closeSession }) {
           ref={audioRef}
           className="fixed hidden w-0 h-0"
           controls={false}
-          muted
           autoPlay
+          muted
           playsInline
         />
       )}

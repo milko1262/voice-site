@@ -1,0 +1,263 @@
+import { setDataChannel } from 'observables/audio';
+import {
+  janus$,
+  removeFeed,
+  setId,
+  setPrivateId,
+  setStream,
+  setVideoRoom,
+} from 'observables/janus';
+import { user$ } from 'observables/user';
+import { pluck, take } from 'rxjs/operators';
+import Janus from './janus';
+import attachToRemoteFeed from './listener';
+import createConfigChannel from './config-channel';
+
+const simulcast = false;
+const simulcast2 = false;
+
+const acodec = null;
+const vcodec = null;
+
+function publishOwnFeed(videoRoom, useAudio) {
+  videoRoom.createOffer({
+    // Add data:true here i f you want to publish datachannels as well
+    // Publishers are sendonly
+    media: {
+      audioRecv: false,
+      videoRecv: false,
+      audioSend: useAudio,
+      videoSend: false,
+    },
+    simulcast,
+    simulcast2,
+    success(jsep) {
+      Janus.debug('Got publisher SDP!', jsep);
+      const publish = { request: 'configure', audio: useAudio, video: false };
+      // You can force a specific codec to use when publishing by using the
+      // audiocodec and videocodec properties, for instance:
+      // 		publish.audiocodec = "opus"
+      // to force Opus as the audio codec to use, or:
+      // 		publishvideocodec = "vp9"
+      // to force VP9 as the videocodec to use. In both case, though, forcing
+      // a codec will only work if: (1) the codec is actually in the SDP (and
+      // so the browser supports it), and (2) the codec is in the list of
+      // allowed codecs in a room. With respect to the point (2) above,
+      // refer to the text in janus.plugin.videoroom.jcfg for more details.
+      // We allow people to specify a codec via query string, for demo purposes
+      if (acodec) publish.audiocodec = acodec;
+      if (vcodec) publish.videocodec = vcodec;
+      videoRoom.send({ message: publish, jsep });
+    },
+    error(error) {
+      Janus.error('WebRTC error:', error);
+      if (useAudio) {
+        publishOwnFeed(videoRoom, false);
+      } else {
+        window.alert(`WebRTC error... ${error.message}`);
+        // TODO: add republish button
+        // publishOwnFeed(videoRoom, true);
+      }
+    },
+  });
+}
+
+function joinAsPublisher(videoRoom) {
+  user$.pipe(take(1)).subscribe(({ room, uuid: display, token }) => {
+    const register = {
+      request: 'join',
+      ptype: 'publisher',
+      room,
+      display,
+      token,
+    };
+    videoRoom.send({ message: register });
+  });
+}
+
+function attachToPublishers(publishers) {
+  publishers.forEach(({ id, display, audio_codec: audio }) => {
+    Janus.debug(`  >> [${id}] ${display} (audio: ${audio})`);
+    attachToRemoteFeed(id, display, audio);
+  });
+}
+
+function handleRemoteJsep(msg, jsep) {
+  janus$.pipe(take(1)).subscribe(({ videoRoom, stream }) => {
+    videoRoom.handleRemoteJsep({ jsep });
+
+    // Check if any of the media we wanted to publish has
+    // been rejected (e.g., wrong or unsupported codec)
+    const audio = msg.audio_codec;
+    if (
+      stream &&
+      stream.getAudioTracks() &&
+      stream.getAudioTracks().length > 0 &&
+      !audio
+    ) {
+      // Audio has been rejected
+      Janus.warning(
+        "Our audio stream has been rejected, viewers won't hear us"
+      );
+    }
+  });
+}
+
+function onAttach(pluginHandle) {
+  const videoRoom = pluginHandle;
+  Janus.log(
+    `Plugin attached! (${videoRoom.getPlugin()}, id=${videoRoom.getId()})`
+  );
+  Janus.log('  -- This is a publisher/manager');
+  setVideoRoom(videoRoom);
+  joinAsPublisher(videoRoom);
+}
+
+function onAttachError(error) {
+  Janus.error('  -- Error attaching plugin...', error);
+}
+
+function onConsentDialog(on) {
+  Janus.debug(`Consent dialog should be ${on ? 'on' : 'off'} now`);
+}
+
+function onIceState(state) {
+  Janus.log(`ICE state changed to ${state}`);
+}
+
+function onMediaState(medium, on) {
+  Janus.log(`Janus ${on ? 'started' : 'stopped'} receiving our ${medium}`);
+}
+
+function onWebrtcState(on) {
+  Janus.log(
+    `Janus says our WebRTC PeerConnection is ${on ? 'up' : 'down'} now`
+  );
+}
+
+function onJoin(msg) {
+  setId(msg.id);
+  setPrivateId(msg.private_id);
+  Janus.log(`Successfully joined room ${msg.room} with ID ${msg.id}`);
+
+  janus$.pipe(take(1), pluck('videoRoom')).subscribe((videoRoom) => {
+    // Publish client feed
+    publishOwnFeed(videoRoom, true);
+
+    // Create configuration data channel
+    const configChannel = createConfigChannel();
+    configChannel.initialize(videoRoom);
+    setDataChannel(configChannel);
+  });
+
+  // Listen to existing feeds
+  if (msg.publishers) {
+    const list = msg.publishers;
+    Janus.debug('Got a list of available publishers/feeds:', list);
+    attachToPublishers(list);
+  }
+}
+
+function onEvent(msg) {
+  // Attach to new publishers
+  if (msg.publishers) {
+    const list = msg.publishers;
+    Janus.debug('Got a list of available publishers/feeds:', list);
+    attachToPublishers(list);
+  }
+
+  // Remove leaving publishers
+  if (msg.leaving) {
+    const { leaving } = msg;
+    Janus.log(`Publisher left: ${leaving}`);
+    removeFeed(leaving);
+  }
+
+  // Remove unpublished feeds
+  if (msg.unpublished) {
+    const { unpublished } = msg;
+    Janus.log(`Publisher left: ${unpublished}`);
+
+    // Hang up if we are the publisher
+    if (unpublished === 'ok') {
+      janus$.pipe(take(1)).subscribe(({ videoRoom }) => {
+        videoRoom.hangup();
+      });
+      return;
+    }
+
+    removeFeed(unpublished);
+  }
+
+  if (!msg.error) return;
+
+  // This is a "no such room" error: give a more meaningful description
+  if (msg.error_code === 426) {
+    window.alert(
+      `<p>Apparently room <code>${myroom}</code> (the one this demo uses as a test room) ` +
+        `does not exist...</p><p>Do you have an updated <code>janus.plugin.videoroom.jcfg</code> ` +
+        `configuration file? If not, make sure you copy the details of room <code>${myroom}</code> ` +
+        `from that sample in your current configuration file, then restart Janus and try again.`
+    );
+    return;
+  }
+
+  window.alert(msg.error);
+}
+
+function onDestroyed() {
+  Janus.warn('The room has been destroyed!');
+}
+
+function onMessage(msg, jsep) {
+  Janus.debug(' ::: Got a message (publisher) :::', msg);
+  if (jsep) {
+    Janus.debug('Handling SDP as well...', jsep);
+    handleRemoteJsep(msg, jsep);
+  }
+
+  const event = msg.videoroom;
+  Janus.debug(`Event: ${event}`);
+  if (!event) return;
+
+  switch (event) {
+    case 'joined': {
+      onJoin(msg);
+      break;
+    }
+    case 'event':
+      onEvent(msg);
+      break;
+    case 'destroyed':
+      onDestroyed();
+      break;
+    default:
+      break;
+  }
+}
+
+function onLocalStream(stream) {
+  Janus.debug(' ::: Got a local stream :::', stream);
+  setStream(stream);
+}
+
+function onCleanUp() {
+  Janus.log(' ::: Got a cleanup notification: we are unpublished now :::');
+  setStream(null);
+}
+
+export default function publishFeed(janus) {
+  // Attach to videoroom plugin
+  janus.attach({
+    plugin: 'janus.plugin.videoroom',
+    success: onAttach,
+    error: onAttachError,
+    consentDialog: onConsentDialog,
+    iceState: onIceState,
+    mediaState: onMediaState,
+    webrtcState: onWebrtcState,
+    onmessage: onMessage,
+    onlocalstream: onLocalStream,
+    oncleanup: onCleanUp,
+  });
+}
