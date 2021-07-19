@@ -10,6 +10,7 @@ const audio$ = new BehaviorSubject({
   mediaPublisher: null,
   mediaListener: null,
   audioContext: null,
+  inputGainNode: null,
   audioMeter: null,
 });
 
@@ -57,6 +58,11 @@ function removeListening(uuid) {
   });
 }
 
+function setInputGainNode(gainNode) {
+  gainNode.gain.value = 1;
+  applyAudio({ inputGainNode: gainNode });
+}
+
 export {
   audio$,
   addListening,
@@ -68,4 +74,5 @@ export {
   setDataChannel,
   setAudioContext,
   setAudioMeter,
+  setInputGainNode,
 };

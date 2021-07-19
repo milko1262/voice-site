@@ -1,4 +1,4 @@
-import { setDataChannel } from 'observables/audio';
+import { audio$, setDataChannel } from 'observables/audio';
 import {
   janus$,
   removeFeed,
@@ -8,10 +8,18 @@ import {
   setVideoRoom,
 } from 'observables/janus';
 import { user$ } from 'observables/user';
-import { pluck, take } from 'rxjs/operators';
+import { settings$ } from 'observables/settings';
+import { map, pluck, take } from 'rxjs/operators';
 import Janus from './janus';
 import attachToRemoteFeed from './listener';
 import createConfigChannel from './config-channel';
+import { isNil, props } from 'ramda';
+import takeLatest from 'util/observable/take-latest';
+import {
+  findDeviceByLabel,
+  getDeviceMediaStream,
+  getMediaStream,
+} from 'util/audio';
 
 const simulcast = false;
 const simulcast2 = false;
@@ -19,7 +27,23 @@ const simulcast2 = false;
 const acodec = null;
 const vcodec = null;
 
-function publishOwnFeed(videoRoom, useAudio) {
+async function getStreamWithGainNode() {
+  const deviceLabel = await takeLatest(settings$.pipe(pluck('inputDevice')));
+  const device = await findDeviceByLabel(deviceLabel);
+  const stream = await (!isNil(device)
+    ? getDeviceMediaStream(device)
+    : getMediaStream({ audio: true, video: false }));
+  const [audioContext, inputGainNode] = await takeLatest(
+    audio$.pipe(map(props(['audioContext', 'inputGainNode'])))
+  );
+  const source = audioContext.createMediaStreamSource(stream);
+  const destination = audioContext.createMediaStreamDestination();
+  source.connect(inputGainNode);
+  inputGainNode.connect(destination);
+  return destination.stream;
+}
+
+async function publishOwnFeed(videoRoom, useAudio) {
   videoRoom.createOffer({
     // Add data:true here i f you want to publish datachannels as well
     // Publishers are sendonly
@@ -29,6 +53,7 @@ function publishOwnFeed(videoRoom, useAudio) {
       audioSend: useAudio,
       videoSend: false,
     },
+    stream: await getStreamWithGainNode(),
     simulcast,
     simulcast2,
     success(jsep) {
@@ -139,10 +164,9 @@ function onJoin(msg) {
   setId(msg.id);
   setPrivateId(msg.private_id);
   Janus.log(`Successfully joined room ${msg.room} with ID ${msg.id}`);
-
-  janus$.pipe(take(1), pluck('videoRoom')).subscribe((videoRoom) => {
+  janus$.pipe(take(1), pluck('videoRoom')).subscribe(async (videoRoom) => {
     // Publish client feed
-    publishOwnFeed(videoRoom, true);
+    await publishOwnFeed(videoRoom, true);
 
     // Create configuration data channel
     const configChannel = createConfigChannel();

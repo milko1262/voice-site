@@ -5,14 +5,19 @@ import {
   clients$,
 } from 'observables/clients';
 import { clone, equals, isNil, not, prop, props } from 'ramda';
+import {
+  setDeafened,
+  setMuted,
+  setInputVolume,
+  settings$,
+} from 'observables/settings';
 import { audio$, setAudioContext } from 'observables/audio';
-import { setDeafened, setMuted, settings$ } from 'observables/settings';
 import nextApply from 'util/observable/next-apply';
 import { map, pluck, take } from 'rxjs/operators';
 import { setRoom, setUsername, user$ } from 'observables/user';
 import { forkJoin } from 'rxjs';
-import { nodes$, removeNode, updateNode } from 'observables/nodes';
 import { janus$ } from 'observables/janus';
+import { nodes$, removeNode, updateNode } from 'observables/nodes';
 import takeLatest from 'util/observable/take-latest';
 import {
   calculateDistance,
@@ -215,8 +220,8 @@ function handleMessage(event) {
       break;
     }
     case 'updateConfig': {
-      console.info('Received message to update config');
-      let { muted, deafened } = message.config;
+      console.info('Received message to update config:', message.config);
+      let { muted, deafened, inputVolume } = message.config;
 
       // Convert values
       // They all come as strings in the config so need manually converted
@@ -225,13 +230,18 @@ function handleMessage(event) {
 
       forkJoin([dataChannel$, userUUID$, userSettings$]).subscribe(
         ([dataChannel, uuid, settings]) => {
+          const [currentMuted, currentDeafened, currentInputVolume] = settings;
+
+          if (currentInputVolume !== inputVolume) {
+            // Update input volume
+            setInputVolume(inputVolume);
+          }
+
           if (!dataChannel || !dataChannel.isOpen()) {
             setMuted(muted);
             setDeafened(deafened);
             return;
           }
-
-          const [currentMuted, currentDeafened] = settings;
 
           // Handle muted
           if (muted !== currentMuted) {

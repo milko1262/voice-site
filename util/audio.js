@@ -12,7 +12,9 @@ function getMediaStream(constraints) {
 }
 
 function getDeviceMediaStream(device) {
-  return getMediaStream({ audio: { deviceId: device.deviceId, noiseSupression: true} });
+  return getMediaStream({
+    audio: { deviceId: device.deviceId, noiseSupression: true },
+  });
 }
 
 function createAudioContext() {

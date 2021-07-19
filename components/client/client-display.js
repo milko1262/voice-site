@@ -68,7 +68,6 @@ function ClientDisplay({ client, closeSession }) {
 
       console.info('Playing audio stream:', stream);
       audioRef.current.srcObject = stream;
-
       if (audioContext.state === 'suspended') {
         console.info('Resuming audio context');
         audioContext.resume();

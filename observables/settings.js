@@ -35,7 +35,16 @@ function setDeafened(deafened) {
   applySetting({ deafened });
 }
 
+function requestInputVolume(volume) {
+  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
+    switchboardClient.requestConfigUpdate('inputVolume', volume / 100.0);
+  });
+}
+
 function setInputVolume(volume) {
+  audio$.pipe(take(1)).subscribe(({ inputGainNode, audioContext }) => {
+    inputGainNode.gain.setValueAtTime(volume, audioContext.currentTime);
+  });
   applySetting({ inputVolume: volume });
 }
 
@@ -61,4 +70,5 @@ export {
   setInputVolume,
   setOutputDevice,
   setOutputVolume,
+  requestInputVolume,
 };

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { pick, pluck, propOr } from 'ramda';
-import { distinct, map } from 'rxjs/operators';
+import { pick, pluck, propOr, prop } from 'ramda';
+import { distinct, map, distinctUntilChanged } from 'rxjs/operators';
 import {
   settings$,
   setInputDevice,
-  setInputVolume,
   setOutputVolume,
   setOutputDevice,
+  requestInputVolume,
 } from 'observables/settings';
 import Select from 'components/select';
 import Slider from 'components/slider';
@@ -48,12 +48,22 @@ const devicesPipe$ = settings$.pipe(
   distinct()
 );
 
+const inputVolume$ = settings$.pipe(
+  map(prop('inputVolume')),
+  distinctUntilChanged()
+);
+
 function SettingsModal() {
   const devices = useObservable(() => devicesPipe$);
   const [inputDevices, setInputDevices] = useState(['Default']);
   const [outputDevices, setOutputDevices] = useState(['Default']);
+  const [inputVolume, setInputVolume] = useState(100);
 
   useEffect(() => {
+    const inputVolumeSub = inputVolume$.subscribe((volume) => {
+      setInputVolume(volume * 100.0);
+    });
+
     async function fetchAudioDevices() {
       const foundInputs = await findInputDevices();
       const foundOutputs = await findOutputDevices();
@@ -65,6 +75,10 @@ function SettingsModal() {
     }
 
     fetchAudioDevices();
+
+    return () => {
+      inputVolumeSub.unsubscribe();
+    };
   }, []);
 
   function handleOutputVolumeChange(volume) {
@@ -72,7 +86,7 @@ function SettingsModal() {
   }
 
   function handleInputVolumeChange(volume) {
-    setInputVolume(volume);
+    requestInputVolume(volume);
   }
 
   function handleInputSelect(device) {
@@ -104,7 +118,7 @@ function SettingsModal() {
             <span>Input Volume</span>
             <Slider
               className="mt-2"
-              initial={100}
+              initial={inputVolume}
               min={0}
               max={100}
               onChange={handleInputVolumeChange}
