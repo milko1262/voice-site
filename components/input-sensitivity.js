@@ -1,45 +1,53 @@
-import { useEffect, useState } from 'react';
-import {
-  requestInputSensitivty,
-  setInputSensitivity,
-  settings$,
-  toDecibel,
-} from 'observables/settings';
+import { isNil, prop } from 'ramda';
+import { useEffect, useRef, useState } from 'react';
+import { audio$ } from 'observables/audio';
+import { pluck } from 'rxjs/operators';
+import { useObservable } from 'rxjs-hooks';
 import Slider from './slider';
-import { distinctUntilChanged, pluck } from 'rxjs/operators';
+
+const audioMeter$ = audio$.pipe(pluck('audioMeter'));
 
 function SensitivityIndicator() {
+  const audioMeter = useObservable(() => audioMeter$);
   const [sensitivity, setSensitivity] = useState(0);
-  const [inital, setInitalValue] = useState(50);
+  const listenTask = useRef();
 
-  function onSensitivityChange(input) {
-    setSensitivity(input);
-    setInitalValue(input);
-    setInputSensitivity(input);
+  function listenToVolumeChanges(delay, meter) {
+    if (isNil(prop('volume', meter))) {
+      return clearTimeout(listenTask.current);
+    }
+
+    if (sensitivity === meter.volume) {
+      return setTimeout(() => listenToVolumeChanges(delay), delay);
+    }
+
+    setSensitivity(meter.volume);
+    return setTimeout(() => listenToVolumeChanges(delay), delay);
   }
 
   useEffect(() => {
-    const thresholdSub = settings$
-      .pipe(pluck('inputThreshold'), distinctUntilChanged())
-      .subscribe((inputThreshold) => {
-        onSensitivityChange(inputThreshold);
-      });
+    if (!audioMeter) return undefined;
 
+    // Clear timeout of previous task
+    if (listenTask.current) {
+      clearTimeout(listenTask.current);
+    }
+
+    // Assign new task
+    listenTask.current = listenToVolumeChanges(20, audioMeter);
     return () => {
-      thresholdSub.unsubscribe();
+      clearTimeout(listenTask.current);
     };
-  }, []);
+  }, [audioMeter]);
 
   return (
     <Slider
       className="mt-2"
-      initial={inital}
-      sensitivity={sensitivity * 100 * 1.4}
+      initial={sensitivity * 100 * 1.4}
       min={0}
       max={100}
-      getText={(value) => `${Math.round(toDecibel(value))}dB`}
-      onComplete={(value) => requestInputSensitivty(value)}
-      onChange={onSensitivityChange}
+      thumb={false}
+      disabled
     />
   );
 }

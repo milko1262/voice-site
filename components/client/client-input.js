@@ -1,5 +1,5 @@
-import React, { useCallback, useRef, useState } from 'react';
-import { pick } from 'ramda';
+import React, { useRef, useState } from 'react';
+import { pick, propOr } from 'ramda';
 import clsx from 'clsx';
 import Slider from 'components/slider';
 import Volume from 'icons/Volume';
@@ -8,35 +8,18 @@ import VolumeMuted from 'icons/VolumeMuted';
 import Microphone from 'icons/Microphone';
 import CloseSession from 'icons/CloseSession';
 import { distinct, map } from 'rxjs/operators';
-import {
-  requestDeafen,
-  requestMute,
-  requestUserVolume,
-  settings$,
-  setVolume,
-} from 'observables/settings';
+import { requestDeafen, requestMute, settings$ } from 'observables/settings';
+import { updateClient } from 'observables/clients';
 import { useObservable } from 'rxjs-hooks';
 
-function PeerInput({ client, setShowVolumeSlider, volume }) {
+function PeerInput({ client }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef();
   const sliderRef = useRef();
 
-  function handlePeerVolumeChange(value) {
-    requestUserVolume(client.uuid, value / 100.0);
+  function handlePeerVolumeChange(volume) {
+    updateClient(client.uuid, { volume });
   }
-
-  const handleSliderChange = useCallback(
-    (value) => {
-      setShowVolumeSlider(value);
-    },
-    [setShowVolumeSlider]
-  );
-
-  const setOpenValue = (value) => {
-    handleSliderChange(value);
-    setOpen(value);
-  };
 
   return (
     <div
@@ -47,8 +30,8 @@ function PeerInput({ client, setShowVolumeSlider, volume }) {
         'transition-all duration-150 ease-in-out',
         { 'w-1/2': open }
       )}
-      onMouseEnter={() => setOpenValue(true)}
-      onMouseLeave={() => setOpenValue(false)}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
     >
       <div className="p-3">
         <Volume className="h-3 md:h-4 lg:h-5" />
@@ -59,12 +42,11 @@ function PeerInput({ client, setShowVolumeSlider, volume }) {
           'opacity-0': !open,
           'w-full opacity-100 mr-3': open,
         })}
-        initial={volume}
+        initial={propOr(100, 'volume', client)}
         min={0}
-        max={200}
+        max={100}
         thumb={false}
-        onChange={(newVolume) => setVolume(client.uuid, newVolume)}
-        onComplete={handlePeerVolumeChange}
+        onChange={handlePeerVolumeChange}
       />
     </div>
   );
@@ -138,13 +120,7 @@ function SelfInput({ closeSession }) {
   );
 }
 
-function ClientInput({
-  client,
-  type = 'peer',
-  closeSession,
-  volume,
-  setShowVolumeSlider,
-}) {
+function ClientInput({ client, type = 'peer', closeSession }) {
   let InputComponent;
 
   switch (type) {
@@ -157,14 +133,7 @@ function ClientInput({
       break;
   }
 
-  return (
-    <InputComponent
-      client={client}
-      closeSession={closeSession}
-      setShowVolumeSlider={setShowVolumeSlider}
-      volume={volume}
-    />
-  );
+  return <InputComponent client={client} closeSession={closeSession} />;
 }
 
 export default ClientInput;

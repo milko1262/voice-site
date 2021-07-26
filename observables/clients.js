@@ -22,13 +22,12 @@ const defaultClientOptions = {
   uuid: undefined,
   username: undefined,
   room: undefined,
+
   stream: undefined,
-  volume: new BehaviorSubject(100),
+
+  volume: 100,
   talking: false,
   muted: false,
-  deafened: false,
-  userSpecificGainNode: null,
-  update: new BehaviorSubject({}),
 };
 
 /**
@@ -44,23 +43,9 @@ function createClient(options = {}) {
 function updateClient(uuid, options) {
   clients$.pipe(take(1)).subscribe((clients) => {
     const [match, notMatch] = partition(matchesClientUUID(uuid), clients);
-    const matchedClients = match.map(mergeLeft(options));
-    matchedClients.forEach((client) => {
-      console.info('Update client:', client.uuid, client);
-      client.update.next(client);
-    });
-    const newClients = concat(notMatch, matchedClients);
+    const newClients = concat(notMatch, match.map(mergeLeft(options)));
     clients$.next(newClients);
   });
-}
-
-/**
- * Retrieves a user by UUID
- * @param {string} uuid User's id
- */
-async function findClient(uuid) {
-  const clients = await takeLatest(clients$);
-  return clients.find(matchesClientUUID(uuid));
 }
 
 /**
@@ -143,5 +128,4 @@ export {
   removeClient,
   clearPeerClients,
   getActiveClient,
-  findClient,
 };

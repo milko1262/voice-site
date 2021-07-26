@@ -6,20 +6,16 @@ import nextApply from 'util/observable/next-apply';
 const audio$ = new BehaviorSubject({
   session: null,
   switchboardClient: null,
+  dataChannel: null,
   mediaPublisher: null,
   mediaListener: null,
   audioContext: null,
   outputGainNode: null,
   inputGainNode: null,
   audioMeter: null,
-  thresholdNode: null,
 });
 
 const applyAudio = nextApply(audio$);
-
-function setThresholdNode(thresholdNode) {
-  applyAudio({ thresholdNode });
-}
 
 function setSession(session) {
   applyAudio({ session });
@@ -35,6 +31,10 @@ function setMediaPublisher(mediaPublisher) {
 
 function setMediaListener(mediaListener) {
   applyAudio({ mediaListener });
+}
+
+function setDataChannel(dataChannel) {
+  applyAudio({ dataChannel });
 }
 
 function setAudioContext(audioContext) {
@@ -72,8 +72,8 @@ export {
   setSwitchboardClient,
   setMediaPublisher,
   setMediaListener,
+  setDataChannel,
   setAudioContext,
   setOutputGainNode,
   setInputGainNode,
-  setThresholdNode,
 };

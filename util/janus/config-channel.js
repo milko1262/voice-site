@@ -8,11 +8,12 @@ export default function createConfigChannel() {
     videoRoom = roomHandle;
   }
 
-  function sendDataMessage(obj) {
+  function sendDataMessage(message) {
     videoRoom.data({
-      text: JSON.stringify(obj),
-      success: () => Janus.log('Sent config message:', obj),
-      error: () => Janus.log('Failed to send config message:', obj),
+      label: 'sendDataChannel',
+      data: message,
+      success: () => Janus.log('Sent config message:', message),
+      error: () => Janus.log('Failed to send config message:', message),
     });
   }
 

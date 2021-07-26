@@ -1,9 +1,7 @@
-import { clone, isNil } from 'ramda';
+import { isNil } from 'ramda';
 import { pluck, take, takeWhile } from 'rxjs/operators';
 import nextApply from 'util/observable/next-apply';
-import takeLatest from 'util/observable/take-latest';
 import { audio$ } from './audio';
-import { findClient } from './clients';
 import { janus$ } from './janus';
 
 const { BehaviorSubject } = require('rxjs');
@@ -14,10 +12,8 @@ const settings$ = new BehaviorSubject({
   wasMutedOffDeafend: false,
   inputVolume: 1,
   outputVolume: 1,
-  inputThreshold: 50,
   inputDevice: 'Default',
   outputDevice: 'Default',
-  volumes: {},
 });
 
 const applySetting = nextApply(settings$);
@@ -26,10 +22,6 @@ function requestMute(muted) {
   audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
     switchboardClient.requestConfigUpdate('muted', muted);
   });
-}
-
-function toDecibel(percentage) {
-  return -50 + (percentage / 100) * 85;
 }
 
 function setMuted(muted) {
@@ -121,60 +113,6 @@ function setOutputDevice(outputDevice) {
   applySetting({ outputDevice });
 }
 
-function setInputSensitivity(inputThreshold) {
-  audio$.pipe(take(1)).subscribe(({ thresholdNode }) => {
-    thresholdNode.setThreshold(toDecibel(inputThreshold));
-  });
-  applySetting({ inputThreshold });
-}
-
-function requestInputSensitivty(inputThreshold) {
-  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
-    switchboardClient.requestConfigUpdate('inputThreshold', inputThreshold);
-  });
-}
-
-async function requestUserVolume(uuid, volume) {
-  const settings = await takeLatest(settings$);
-
-  audio$
-    .pipe(take(1), pluck('switchboardClient'))
-    .subscribe((switchboardClient) => {
-      const newVolumes = clone(settings.volumes);
-      newVolumes[uuid] = volume;
-      switchboardClient.requestConfigUpdate(`volumes`, newVolumes, 'SSET');
-    });
-}
-
-async function setUserVolumes(newVolumes) {
-  const { volumes } = await takeLatest(settings$);
-  const audio = await takeLatest(audio$);
-  const entries = Object.entries(newVolumes);
-  for (const [uuid, volume] of entries) {
-    if (volume === volumes[uuid]) continue;
-    setVolume(uuid, volume, audio);
-  }
-}
-
-async function setVolumeClient(client, volume, audioObj) {
-  if (isNil(client)) return;
-  const { volumes, audioContext } = !!audioObj
-    ? audioObj
-    : await takeLatest(audio$);
-  client.volume.next(volume * 100.0);
-  console.log('Set volume: ' + volume, client);
-  client.userSpecificGainNode.gain.setValueAtTime(
-    volume,
-    audioContext.currentTime
-  );
-  volumes[client.uuid] = volume;
-}
-
-async function setVolume(uuid, volume) {
-  const client = await findClient(uuid);
-  return setVolumeClient(client, volume);
-}
-
 export {
   settings$,
   requestMute,
@@ -185,13 +123,6 @@ export {
   setInputVolume,
   setOutputDevice,
   setOutputVolume,
-  requestUserVolume,
-  setUserVolumes,
   requestOutputVolume,
   requestInputVolume,
-  setInputSensitivity,
-  requestInputSensitivty,
-  setVolumeClient,
-  setVolume,
-  toDecibel,
 };
