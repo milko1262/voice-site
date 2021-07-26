@@ -1,3 +1,4 @@
+import { setStatus } from 'observables/janus';
 import Janus from './janus';
 import publishFeed from './publisher';
 
@@ -5,6 +6,7 @@ export default function createJanusClient(token) {
   let janus;
 
   async function initialize() {
+    setStatus('Initializing client...');
     return new Promise((resolve) =>
       Janus.init({
         debug: true,
@@ -15,6 +17,7 @@ export default function createJanusClient(token) {
   }
 
   async function connect() {
+    setStatus('Connecting...');
     janus = new Janus({
       token,
       server: 'wss://vapi.veltpvp.com/janus',

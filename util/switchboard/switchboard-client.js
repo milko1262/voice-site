@@ -5,20 +5,22 @@ import {
   clients$,
 } from 'observables/clients';
 import { clone, equals, isNil, not, prop, props } from 'ramda';
-import { audio$, setAudioContext, addPending } from 'observables/audio';
+import { audio$, setAudioContext } from 'observables/audio';
 import {
   setDeafened,
   setMuted,
   setInputVolume,
   setOutputVolume,
+  setUserVolumes,
   settings$,
+  setInputSensitivity,
 } from 'observables/settings';
 import nextApply from 'util/observable/next-apply';
 import { map, pluck, take } from 'rxjs/operators';
 import { setRoom, setUsername, user$ } from 'observables/user';
 import { forkJoin } from 'rxjs';
 import { janus$ } from 'observables/janus';
-import { nodes$, removeNode, updateNode } from 'observables/nodes';
+import { nodes$, updateNode } from 'observables/nodes';
 import takeLatest from 'util/observable/take-latest';
 import {
   calculateDistance,
@@ -120,10 +122,19 @@ function isWithinDistance(firstPosition, secondPosition) {
 }
 
 const userUUID$ = user$.pipe(take(1), pluck('uuid'));
-const dataChannel$ = audio$.pipe(take(1), pluck('dataChannel'));
+const dataChannel$ = janus$.pipe(take(1), pluck('dataChannel'));
 const userSettings$ = settings$.pipe(
   take(1),
-  map(props(['muted', 'deafened', 'outputVolume', 'inputVolume']))
+  map(
+    props([
+      'muted',
+      'deafened',
+      'outputVolume',
+      'inputVolume',
+      'inputThreshold',
+      'volumes',
+    ])
+  )
 );
 
 function handleMessage(event) {
@@ -202,24 +213,61 @@ function handleMessage(event) {
     case 'joinRoom': {
       const { room } = message;
       console.info('Message to join room:', room);
-      setRoom(room);
-      janus$.pipe(take(1), pluck('client')).subscribe((client) => {
+      janus$.pipe(take(1), pluck('client')).subscribe(async (client) => {
+        if (!isNil(room)) {
+          // Detach feeds
+          const feeds = await takeLatest(janus$.pipe(pluck('feeds')));
+          await Promise.all(feeds.map((feed) => feed.detach()));
+          nextApply(janus$, { feeds: [] });
+
+          // Detach publisher
+          const videoRoom = await takeLatest(janus$.pipe(pluck('videoRoom')));
+          if (videoRoom) await videoRoom.detach();
+        }
+
+        // Assign new room and connect again
+        setRoom(room);
         client.connect();
       });
       break;
     }
     case 'updateConfig': {
-      let { muted, deafened, inputVolume, outputVolume } = message.config;
+      let {
+        muted,
+        deafened,
+        inputVolume,
+        outputVolume,
+        inputThreshold,
+        volumes,
+      } = message.config;
       console.info('Received message to update config:', message.config);
-
       // Convert values
       // They all come as strings in the config so need manually converted
       muted = muted === 'true'; // Convert to boolean
       deafened = deafened === 'true'; // Convert to boolean
 
       forkJoin([dataChannel$, userUUID$, userSettings$]).subscribe(
-        ([dataChannel, uuid, settings]) => {
-          const [currentMuted, currentDeafened, currentOutputVolume, currentInputVolume] = settings;
+        async ([dataChannel, uuid, settings]) => {
+          const [
+            currentMuted,
+            currentDeafened,
+            currentOutputVolume,
+            currentInputVolume,
+            currentInputThreshold,
+            currentVolumes,
+          ] = settings;
+
+          if (currentInputThreshold !== inputThreshold) {
+            setInputSensitivity(inputThreshold);
+          }
+
+          // Update volumes
+          if (volumes !== currentVolumes && !isNil(volumes)) {
+            setUserVolumes(volumes);
+          }
+
+          const dataChannelOpen = !!dataChannel && dataChannel.isOpen();
+
           if (outputVolume !== currentOutputVolume) {
             // Update volume
             setOutputVolume(outputVolume);
@@ -239,13 +287,15 @@ function handleMessage(event) {
 
           // Handle muted
           if (muted !== currentMuted) {
-            dataChannel.sendDataMessage({ uuid, muted });
+            if (dataChannelOpen)
+              sendConfigMessage(dataChannel, uuid, { muted });
             setMuted(muted);
           }
 
           // Handle deafened
           if (deafened !== currentDeafened) {
-            dataChannel.sendDataMessage({ uuid, deafened });
+            if (dataChannelOpen)
+              sendConfigMessage(dataChannel, uuid, { deafened });
             setDeafened(deafened);
           }
         }
@@ -255,6 +305,14 @@ function handleMessage(event) {
     default:
       break;
   }
+}
+
+function sendConfigMessage(dataChannel, uuid, message) {
+  dataChannel.sendDataMessage({
+    type: 'clientConfigUpdate',
+    uuid,
+    client: message,
+  });
 }
 
 function handleOpen(event) {
@@ -280,12 +338,13 @@ export default function createSwitchboardClient() {
   socket.onerror = handleError;
 
   function requestConfigUpdate(key, value, operation = 'SET') {
+    const valueStr = value.toString();
     const message = JSON.stringify({
       topic: 'requestConfigUpdate',
       command: {
         operation,
         key,
-        value: value.toString(), // Config stores everything as strings
+        value: value.toString() === '[object Object]' ? value : valueStr, // Config stores everything as strings
       },
     });
     socket.send(message);

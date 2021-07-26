@@ -11,6 +11,8 @@ const janus$ = new BehaviorSubject({
   id: null,
   privateId: null,
   stream: null,
+  dataChannel: null,
+  status: null,
   feeds: [],
 });
 const applyJanus = nextApply(janus$);
@@ -33,6 +35,10 @@ function setPrivateId(privateId) {
 
 function setStream(stream) {
   applyJanus({ stream });
+}
+
+function setStatus(status) {
+  applyJanus({ status });
 }
 
 function addFeed(feed) {
@@ -61,6 +67,10 @@ function findFeedById(feed) {
   );
 }
 
+function setDataChannel(dataChannel) {
+  applyJanus({ dataChannel });
+}
+
 export {
   janus$,
   setClient,
@@ -68,7 +78,9 @@ export {
   setId,
   setPrivateId,
   setStream,
+  setStatus,
   addFeed,
   removeFeed,
   findFeedById,
+  setDataChannel,
 };

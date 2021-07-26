@@ -1,11 +1,12 @@
-import { audio$, setDataChannel } from 'observables/audio';
 import {
   janus$,
   removeFeed,
+  setDataChannel,
   setId,
   setPrivateId,
   setStream,
   setVideoRoom,
+  setStatus,
 } from 'observables/janus';
 import { user$ } from 'observables/user';
 import { settings$ } from 'observables/settings';
@@ -20,6 +21,7 @@ import {
   getDeviceMediaStream,
   getMediaStream,
 } from 'util/audio';
+import { audio$ } from 'observables/audio';
 
 const simulcast = false;
 const simulcast2 = false;
@@ -33,13 +35,13 @@ async function getStreamWithGainNode() {
   const stream = await (!isNil(device)
     ? getDeviceMediaStream(device)
     : getMediaStream({ audio: true, video: false }));
-  const [audioContext, inputGainNode] = await takeLatest(
-    audio$.pipe(map(props(['audioContext', 'inputGainNode'])))
+  const [audioContext, thresholdNode, inputGainNode] = await takeLatest(
+    audio$.pipe(map(props(['audioContext', 'thresholdNode', 'inputGainNode'])))
   );
   const source = audioContext.createMediaStreamSource(stream);
   const destination = audioContext.createMediaStreamDestination();
   source.connect(inputGainNode);
-  inputGainNode.connect(destination);
+  thresholdNode.getNode().connect(destination);
   return destination.stream;
 }
 
@@ -52,6 +54,7 @@ async function publishOwnFeed(videoRoom, useAudio) {
       videoRecv: false,
       audioSend: useAudio,
       videoSend: false,
+      data: true,
     },
     stream: await getStreamWithGainNode(),
     simulcast,
@@ -88,6 +91,7 @@ async function publishOwnFeed(videoRoom, useAudio) {
 }
 
 function joinAsPublisher(videoRoom) {
+  setStatus('Joining voice room...');
   user$.pipe(take(1)).subscribe(({ room, uuid: display, token }) => {
     const register = {
       request: 'join',
@@ -180,6 +184,9 @@ function onJoin(msg) {
     Janus.debug('Got a list of available publishers/feeds:', list);
     attachToPublishers(list);
   }
+
+  // Clear status
+  setStatus(null);
 }
 
 function onEvent(msg) {
@@ -217,12 +224,7 @@ function onEvent(msg) {
 
   // This is a "no such room" error: give a more meaningful description
   if (msg.error_code === 426) {
-    window.alert(
-      `<p>Apparently room <code>${myroom}</code> (the one this demo uses as a test room) ` +
-        `does not exist...</p><p>Do you have an updated <code>janus.plugin.videoroom.jcfg</code> ` +
-        `configuration file? If not, make sure you copy the details of room <code>${myroom}</code> ` +
-        `from that sample in your current configuration file, then restart Janus and try again.`
-    );
+    window.alert('Error 426');
     return;
   }
 
@@ -272,6 +274,7 @@ function onCleanUp() {
 
 export default function publishFeed(janus) {
   // Attach to videoroom plugin
+  console.info('Connected to Janus socket. Attaching plugin...');
   janus.attach({
     plugin: 'janus.plugin.videoroom',
     success: onAttach,
