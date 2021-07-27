@@ -79,7 +79,7 @@ function answerSDP(remoteFeed, jsep, room) {
     jsep,
     // Add data:true here if you want to subscribe to datachannels as well
     // (obviously only works if the publisher offered them in the first place)
-    media: { audioSend: false, videoSend: false },
+    media: { audioSend: false, videoSend: false, data: true },
     success(answerJsep) {
       Janus.debug('Got SDP!', answerJsep);
       const body = { request: 'start', room };
@@ -211,6 +211,13 @@ export default function attachToRemoteFeed(id, video) {
         onmessage: onMessage,
         iceState: onIceState,
         webrtcState: onWebrtcState,
+        ondataopen: (label, protocol) => {
+          console.info(`Opened channel ${label} using protocol ${protocol}`);
+        },
+        ondata: (data, label) => {
+          console.info(`Got data from channel ${label}`);
+          console.info('Data:', data);
+        },
         onremotestream: onRemoteStream,
         oncleanup: onCleanUp,
       });

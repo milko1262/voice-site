@@ -18,61 +18,70 @@ const settings$ = new BehaviorSubject({
 
 const applySetting = nextApply(settings$);
 
-function requestMute(muted) {
-  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
-    switchboardClient.requestConfigUpdate('muted', muted);
-  });
-}
-
-function setMuted(muted) {
-  janus$
-    .pipe(takeWhile(({ videoRoom }) => !isNil(videoRoom)))
-    .subscribe(({ videoRoom }) => {
-      if (muted) videoRoom.muteAudio();
-      else videoRoom.unmuteAudio();
-    });
-
-  applySetting({ muted });
-
-  if (!muted) {
-    settings$.pipe(take(1)).subscribe(({ wasMutedOffDeafend }) => {
-      if (!wasMutedOffDeafend) return;
-      setDeafened(false);
-      requestDeafen(false);
-      applySetting({ wasMutedOffDeafend: false });
-    });
-  }
-}
-
 function requestDeafen(deafened) {
   audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
     switchboardClient.requestConfigUpdate('deafened', deafened);
   });
 }
 
+function requestMute(muted) {
+  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
+    switchboardClient.requestConfigUpdate('muted', muted);
+  });
+}
+
+function mute(muted) {
+  janus$
+    .pipe(takeWhile(({ videoRoom }) => !isNil(videoRoom)))
+    .subscribe(({ videoRoom }) => {
+      if (muted) videoRoom.muteAudio();
+      else videoRoom.unmuteAudio();
+    });
+}
+
+function deafen(deafened) {
+  audio$.pipe(take(1), pluck('audioContext')).subscribe((audioContext) => {
+    if (deafened && audioContext.state === 'running') audioContext.suspend();
+    else if (!deafened && audioContext.state === 'suspended')
+      audioContext.resume();
+  });
+}
+
+function setMuted(muted) {
+  mute(muted);
+  applySetting({ muted });
+
+  if (!muted) {
+    settings$.pipe(take(1)).subscribe(({ wasMutedOffDeafend }) => {
+      if (!wasMutedOffDeafend) return;
+      deafen(false);
+      applySetting({ deafened: false });
+      requestDeafen(false);
+      applySetting({ wasMutedOffDeafend: false });
+    });
+  }
+}
+
 function setDeafened(deafened) {
   settings$.pipe(take(1)).subscribe(({ muted, wasMutedOffDeafend }) => {
     if (!deafened) {
       if (wasMutedOffDeafend && muted) {
-        setMuted(false);
+        mute(false);
+        applySetting({ muted: false });
         requestMute(false);
       }
       applySetting({ wasMutedOffDeafend: false });
       return;
     }
     if (muted) return;
-    setMuted(true);
+    mute(true);
+    applySetting({ muted: true });
     requestMute(true);
     applySetting({ wasMutedOffDeafend: true });
   });
 
   applySetting({ deafened });
-
-  audio$.pipe(take(1), pluck('audioContext')).subscribe((audioContext) => {
-    if (deafened && audioContext.state === 'running') audioContext.suspend();
-    else if (!deafened && audioContext.state === 'suspended')
-      audioContext.resume();
-  });
+  deafen(deafened);
 }
 
 function requestInputVolume(volume) {

@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import ClientListView from 'components/client/client-list-view';
 import Footer from 'components/footer';
 import Navigation from 'components/navigation';
@@ -9,21 +10,28 @@ import {
   setInputGainNode,
   setSwitchboardClient,
 } from 'observables/audio';
-import { setClient } from 'observables/janus';
+import { janus$, setClient, setStatus } from 'observables/janus';
 import { user$ } from 'observables/user';
-import { prop } from 'ramda';
+import { isNil } from 'ramda';
 import { useEffect, useState } from 'react';
-import { map, pluck, take } from 'rxjs/operators';
+import { useObservable } from 'rxjs-hooks';
+import { pluck, take } from 'rxjs/operators';
 import { createAudioContext } from 'util/audio';
 import createJanusClient from 'util/janus/client';
 import takeLatest from 'util/observable/take-latest';
 import createSwitchboardClient from 'util/switchboard/switchboard-client';
+import StatusModal from 'components/status-modal';
+import ErrorModal from 'components/error-modal';
 
-const userToken$ = user$.pipe(map(prop('token')));
+const userToken$ = user$.pipe(pluck('token'));
 const audioContext$ = audio$.pipe(pluck('audioContext'));
+const janusStatus$ = janus$.pipe(pluck('status'));
+const janusError$ = janus$.pipe(pluck('error'));
 
 function Home() {
   const [janusClient, setJanusClient] = useState(null);
+  const status = useObservable(() => janusStatus$, 'Initializing client...');
+  const error = useObservable(() => janusError$);
 
   // Disconnects the janus client
   function closeSession() {
@@ -48,7 +56,10 @@ function Home() {
     console.info('Creating audio context');
     const audioContext = createAudioContext();
     setAudioContext(audioContext);
+
+    // Initialize input gain
     const inputGain = audioContext.createGain();
+    inputGain.gain.value = 1;
     setInputGainNode(inputGain);
 
     // Resume audio context within user intereaction on the page
@@ -83,6 +94,7 @@ function Home() {
       const client = createJanusClient(token);
 
       console.info('Connecting to janus');
+      setStatus('Waiting to join room...');
       await client.initialize();
 
       // Initialize clients
@@ -102,10 +114,21 @@ function Home() {
         <title>Velt Voice</title>
         <link rel="icon" href="/favicon.ico" />
       </Head>
-      <main className="bg-primary-100">
-        <Navigation />
-        <ClientListView closeSession={closeSession} />
-        <Footer />
+      <main
+        className={clsx('bg-primary-100', {
+          'flex items-center justify-center min-h-screen max-h-full':
+            !isNil(status) || !isNil(error),
+        })}
+      >
+        {!isNil(error) && <ErrorModal error={error} />}
+        {!isNil(status) && isNil(error) && <StatusModal status={status} />}
+        {isNil(status) && isNil(error) && (
+          <>
+            <Navigation />
+            <ClientListView closeSession={closeSession} />
+            <Footer />
+          </>
+        )}
       </main>
     </div>
   );

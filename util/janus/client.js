@@ -29,9 +29,17 @@ export default function createJanusClient(token) {
     });
   }
 
+  function disconnect() {
+    return janus.hangup();
+  }
+
+  function isConnected() {
+    return janus.destroy();
+  }
+
   function getClient() {
     return janus;
   }
 
-  return { initialize, connect, getClient };
+  return { initialize, connect, disconnect, isConnected, getClient };
 }

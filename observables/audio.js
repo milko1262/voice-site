@@ -60,7 +60,6 @@ function setOutputGainNode(outputGainNode) {
 }
 
 function setInputGainNode(gainNode) {
-  gainNode.gain.value = 1;
   applyAudio({ inputGainNode: gainNode });
 }
 

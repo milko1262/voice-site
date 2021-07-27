@@ -4,15 +4,13 @@ import {
   removeFeed,
   setId,
   setPrivateId,
+  setStatus,
   setStream,
   setVideoRoom,
 } from 'observables/janus';
 import { user$ } from 'observables/user';
 import { settings$ } from 'observables/settings';
 import { map, pluck, take } from 'rxjs/operators';
-import Janus from './janus';
-import attachToRemoteFeed from './listener';
-import createConfigChannel from './config-channel';
 import { isNil, props } from 'ramda';
 import takeLatest from 'util/observable/take-latest';
 import {
@@ -20,6 +18,9 @@ import {
   getDeviceMediaStream,
   getMediaStream,
 } from 'util/audio';
+import Janus from './janus';
+import attachToRemoteFeed from './listener';
+import createConfigChannel from './config-channel';
 
 const simulcast = false;
 const simulcast2 = false;
@@ -52,6 +53,7 @@ async function publishOwnFeed(videoRoom, useAudio) {
       videoRecv: false,
       audioSend: useAudio,
       videoSend: false,
+      data: true,
     },
     stream: await getStreamWithGainNode(),
     simulcast,
@@ -180,6 +182,9 @@ function onJoin(msg) {
     Janus.debug('Got a list of available publishers/feeds:', list);
     attachToPublishers(list);
   }
+
+  // Clear status
+  setStatus(null);
 }
 
 function onEvent(msg) {
@@ -217,12 +222,7 @@ function onEvent(msg) {
 
   // This is a "no such room" error: give a more meaningful description
   if (msg.error_code === 426) {
-    window.alert(
-      `<p>Apparently room <code>${myroom}</code> (the one this demo uses as a test room) ` +
-        `does not exist...</p><p>Do you have an updated <code>janus.plugin.videoroom.jcfg</code> ` +
-        `configuration file? If not, make sure you copy the details of room <code>${myroom}</code> ` +
-        `from that sample in your current configuration file, then restart Janus and try again.`
-    );
+    window.alert('Error 426');
     return;
   }
 
@@ -280,6 +280,13 @@ export default function publishFeed(janus) {
     iceState: onIceState,
     mediaState: onMediaState,
     webrtcState: onWebrtcState,
+    ondataopen: (label, protocol) => {
+      console.info(`Opened channel ${label} using protocol ${protocol}`);
+    },
+    ondata: (data, label) => {
+      console.info(`Got data from channel ${label}`);
+      console.info('Data:', data);
+    },
     onmessage: onMessage,
     onlocalstream: onLocalStream,
     oncleanup: onCleanUp,

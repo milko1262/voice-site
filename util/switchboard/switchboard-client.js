@@ -5,7 +5,7 @@ import {
   clients$,
 } from 'observables/clients';
 import { clone, equals, isNil, not, prop, props } from 'ramda';
-import { audio$, setAudioContext, addPending } from 'observables/audio';
+import { audio$, setAudioContext } from 'observables/audio';
 import {
   setDeafened,
   setMuted,
@@ -17,8 +17,8 @@ import nextApply from 'util/observable/next-apply';
 import { map, pluck, take } from 'rxjs/operators';
 import { setRoom, setUsername, user$ } from 'observables/user';
 import { forkJoin } from 'rxjs';
-import { janus$ } from 'observables/janus';
-import { nodes$, removeNode, updateNode } from 'observables/nodes';
+import { janus$, setError, setStatus } from 'observables/janus';
+import { nodes$, updateNode } from 'observables/nodes';
 import takeLatest from 'util/observable/take-latest';
 import {
   calculateDistance,
@@ -105,9 +105,12 @@ function initializeUserClient(uuid, token, room) {
   // Initialize user media if available
   if (navigator.mediaDevices.getUserMedia) {
     console.info("Initializing client's own stream");
-    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-      updateClient(uuid, { stream });
-    });
+    navigator.mediaDevices
+      .getUserMedia({ audio: true })
+      .then((stream) => {
+        updateClient(uuid, { stream });
+      })
+      .catch(() => setError('INVALID_INPUT'));
   }
 }
 
@@ -202,24 +205,45 @@ function handleMessage(event) {
     case 'joinRoom': {
       const { room } = message;
       console.info('Message to join room:', room);
-      setRoom(room);
-      janus$.pipe(take(1), pluck('client')).subscribe((client) => {
+      janus$.pipe(take(1), pluck('client')).subscribe(async (client) => {
+        if (!isNil(room)) {
+          // Detach feeds
+          const feeds = await takeLatest(janus$.pipe(pluck('feeds')));
+          await Promise.all(feeds.map((feed) => feed.detach()));
+          nextApply(janus$, { feeds: [] });
+
+          // Detach publisher
+          const videoRoom = await takeLatest(janus$.pipe(pluck('videoRoom')));
+          if (videoRoom) await videoRoom.detach();
+        }
+
+        // Assign new room
+        setRoom(room);
+
+        // Connect client to new room
+        setStatus('Joining voice room...');
         client.connect();
       });
       break;
     }
     case 'updateConfig': {
-      let { muted, deafened, inputVolume, outputVolume } = message.config;
+      const { inputVolume, outputVolume } = message.config;
       console.info('Received message to update config:', message.config);
 
       // Convert values
       // They all come as strings in the config so need manually converted
+      let { muted, deafened } = message.config;
       muted = muted === 'true'; // Convert to boolean
       deafened = deafened === 'true'; // Convert to boolean
 
       forkJoin([dataChannel$, userUUID$, userSettings$]).subscribe(
         ([dataChannel, uuid, settings]) => {
-          const [currentMuted, currentDeafened, currentOutputVolume, currentInputVolume] = settings;
+          const [
+            currentMuted,
+            currentDeafened,
+            currentOutputVolume,
+            currentInputVolume,
+          ] = settings;
           if (outputVolume !== currentOutputVolume) {
             // Update volume
             setOutputVolume(outputVolume);
@@ -291,5 +315,9 @@ export default function createSwitchboardClient() {
     socket.send(message);
   }
 
-  return { socket, requestConfigUpdate };
+  function close() {
+    socket.close(1000);
+  }
+
+  return { socket, close, requestConfigUpdate };
 }
