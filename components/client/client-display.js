@@ -206,7 +206,10 @@ function ClientDisplay({ client, closeSession }) {
               }
             )}
           >
-            <Deafened className="h-3 md:h-4 lg:h-5" />
+            <Deafened
+              className="h-3 md:h-4 lg:h-5"
+              aria-label="This user is deafened."
+            />
           </div>
         )}
 
@@ -221,7 +224,10 @@ function ClientDisplay({ client, closeSession }) {
               }
             )}
           >
-            <Muted className="h-3 md:h-4 lg:h-5" />
+            <Muted
+              className="h-3 md:h-4 lg:h-5"
+              aria-label="This user is muted."
+            />
           </div>
         )}
 
