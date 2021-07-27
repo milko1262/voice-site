@@ -9,12 +9,19 @@ import { distinctUntilChanged, map, pluck } from 'rxjs/operators';
 import { useObservable } from 'rxjs-hooks';
 import { findDeviceByLabel } from 'util/audio';
 import takeLatest from 'util/observable/take-latest';
-import Slider from '../slider';
-import ClientInput from './client-input';
-import ClientAvatar from './client-avatar';
+import Microphone from 'icons/Microphone';
+import MicrophoneMuted from 'icons/MicrophoneMuted';
+import VolumeMuted from 'icons/VolumeMuted';
+import Volume from 'icons/Volume';
 import ClientStatus from './client-status';
+import ClientAvatar from './client-avatar';
+import ClientInput from './client-input';
 
 const activeMuted$ = settings$.pipe(map(prop('muted')), distinctUntilChanged());
+const activeDeafened$ = settings$.pipe(
+  map(prop('deafened')),
+  distinctUntilChanged()
+);
 const activeUUID$ = user$.pipe(map(prop('uuid')), distinctUntilChanged());
 const audioContext$ = audio$.pipe(
   map(prop('audioContext')),
@@ -27,15 +34,41 @@ const outputDevice$ = settings$.pipe(
 );
 
 function ClientDisplay({ client, closeSession }) {
+  const activeUUID = useObservable(() => activeUUID$);
+  const isUser = equals(activeUUID, client.uuid);
+  const clientType = isUser ? 'self' : 'peer';
+
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const [showStatus, setShowStatus] = useState(true);
-
-  const activeUUID = useObservable(() => activeUUID$);
+  const [userVolume, setUserVolume] = useState(100);
+  const activeDeafened = useObservable(() => activeDeafened$);
   const activeMuted = useObservable(() => activeMuted$, false);
+  const [muted, setMuted] = useState(isUser ? activeMuted : client.muted);
+  const [deafened, setDeafened] = useState(
+    isUser ? activeDeafened : client.deafened
+  );
   const containerRef = useRef();
   const analyzerRef = useRef();
   const audioRef = useRef();
+  const client$ = client.update.pipe(distinctUntilChanged());
+
+  useEffect(() => {
+    const clientVolumeSub = client.volume
+      .pipe(distinctUntilChanged())
+      .subscribe(setUserVolume);
+    const clientSub = client$.subscribe(
+      ({ muted: isMuted, deafened: isDeafened }) => {
+        setMuted(isMuted);
+        setDeafened(isDeafened);
+      }
+    );
+
+    return () => {
+      clientVolumeSub.unsubscribe();
+      clientSub.unsubscribe();
+    };
+  }, []);
 
   // Handle stream change
   useEffect(() => {
@@ -104,19 +137,18 @@ function ClientDisplay({ client, closeSession }) {
     };
   }, []);
 
-  const isUser = equals(activeUUID, client.uuid);
-  const isMuted = isUser ? activeMuted : client.muted;
-  const clientType = isUser ? 'self' : 'peer';
-
   useEffect(() => {
     if (!containerRef) return;
     setTimeout(() => setShowStatus(false), 10000);
   }, [isUser]);
 
   function toggleVolumeSlider() {
-    if (!isUser) return;
+    if (isUser) return;
     setShowVolumeSlider(!showVolumeSlider);
   }
+
+  const Muted = muted ? MicrophoneMuted : Microphone;
+  const Deafened = deafened ? VolumeMuted : Volume;
 
   return (
     <div
@@ -128,7 +160,7 @@ function ClientDisplay({ client, closeSession }) {
         {
           'fixed left-12 bottom-8 w-96': isUser,
           'ring-2 ring-green-700':
-            (isUser && !isMuted && isSpeaking) || (!isUser && isSpeaking),
+            (isUser && !muted && isSpeaking) || (!isUser && isSpeaking),
         }
       )}
       onMouseEnter={() => setShowStatus(true)}
@@ -167,17 +199,44 @@ function ClientDisplay({ client, closeSession }) {
             {client.username}
           </span>
         </div>
-        {showVolumeSlider ? (
-          <div className="w-56 text-white">
-            <Slider variant="line" initial={100} min={0} max={100} />
+
+        {!isUser && !showVolumeSlider && deafened && (
+          <div
+            className={clsx(
+              'p-2 md:p-2 lg:p-3 mx-2',
+              'rounded-full outline-none transition-all ease-linear focus:outline-none',
+              {
+                'text-primary-text bg-red-500': deafened,
+                'bg-primary-text text-secondary-text': !deafened,
+              }
+            )}
+          >
+            <Deafened className="h-3 md:h-4 lg:h-5" />
           </div>
-        ) : (
-          <ClientInput
-            client={client}
-            type={clientType}
-            closeSession={closeSession}
-          />
         )}
+
+        {!isUser && !showVolumeSlider && muted && (
+          <div
+            className={clsx(
+              'p-2 md:p-2 lg:p-3 mx-2',
+              'rounded-full outline-none transition-all ease-linear focus:outline-none',
+              {
+                'text-primary-text bg-red-500': muted,
+                'bg-primary-text text-secondary-text': !muted,
+              }
+            )}
+          >
+            <Muted className="h-3 md:h-4 lg:h-5" />
+          </div>
+        )}
+
+        <ClientInput
+          client={client}
+          volume={userVolume}
+          setShowVolumeSlider={setShowVolumeSlider}
+          type={clientType}
+          closeSession={closeSession}
+        />
       </div>
       {clientType === 'peer' && (
         <audio

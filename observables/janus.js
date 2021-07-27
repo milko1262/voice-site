@@ -11,6 +11,8 @@ const janus$ = new BehaviorSubject({
   id: null,
   privateId: null,
   stream: null,
+  dataChannel: null,
+  status: null,
   feeds: [],
   status: null,
   error: null,
@@ -40,6 +42,7 @@ function setStream(stream) {
 function setStatus(status) {
   applyJanus({ status });
 }
+
 
 function setError(error) {
   applyJanus({ error });
@@ -71,6 +74,10 @@ function findFeedById(feed) {
   );
 }
 
+function setDataChannel(dataChannel) {
+  applyJanus({ dataChannel });
+}
+
 export {
   janus$,
   setClient,
@@ -83,4 +90,5 @@ export {
   addFeed,
   removeFeed,
   findFeedById,
+  setDataChannel,
 };

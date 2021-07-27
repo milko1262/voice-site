@@ -7,6 +7,7 @@ import {
   requestOutputVolume,
   setOutputDevice,
   requestInputVolume,
+  setOutputVolume,
 } from 'observables/settings';
 import Select from 'components/select';
 import Slider from 'components/slider';
@@ -122,7 +123,8 @@ function SettingsModal() {
               initial={outputVolumePercentage}
               min={0}
               max={100}
-              onChange={handleOutputVolumeChange}
+              onChange={setOutputVolume}
+              onComplete={handleOutputVolumeChange}
             />
           </div>
           <div className="mt-4">
@@ -132,7 +134,8 @@ function SettingsModal() {
               initial={inputVolume}
               min={0}
               max={100}
-              onChange={handleInputVolumeChange}
+              onChange={setInputVolume}
+              onComplete={handleInputVolumeChange}
             />
           </div>
           <div className="mt-4">

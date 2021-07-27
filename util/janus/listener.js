@@ -1,11 +1,18 @@
 import { audio$ } from 'observables/audio';
-import { addClient, removeClient } from 'observables/clients';
+import {
+  addClient,
+  findClient,
+  removeClient,
+  updateClient,
+} from 'observables/clients';
 import { addFeed, findFeedById, janus$ } from 'observables/janus';
 import { addNode, removeNode } from 'observables/nodes';
+import { settings$, setUserVolumes } from 'observables/settings';
 import { user$ } from 'observables/user';
-import { isNil, props } from 'ramda';
+import { isEmpty, isNil } from 'ramda';
 import { forkJoin } from 'rxjs';
-import { map, pluck, take } from 'rxjs/operators';
+import { pluck, take } from 'rxjs/operators';
+import takeLatest from 'util/observable/take-latest';
 import Janus from './janus';
 
 const userRoom$ = user$.pipe(pluck('room'));
@@ -19,31 +26,38 @@ const audioPhysicsConfig = {
   refDistance: 1, // reference distance for reducing volume
 };
 
-function addPeerClient(uuid, stream) {
-  audio$
-    .pipe(take(1), map(props(['audioContext', 'outputGainNode'])))
-    .subscribe(([audioContext, outputGainNode]) => {
-      // Create panner node
-      const audioSource = audioContext.createMediaStreamSource(stream);
-      const node = new PannerNode(audioContext, audioPhysicsConfig);
+async function addPeerClient(uuid, stream) {
+  if (!isNil(await findClient(uuid))) {
+    console.warn('Duplicate client stream:', uuid, stream);
+    return;
+  }
+  const { audioContext, outputGainNode } = await takeLatest(audio$);
+  // Create panner node
+  const userSpecificGainNode = audioContext.createGain();
+  const audioSource = audioContext.createMediaStreamSource(stream);
+  const settings = await takeLatest(settings$);
+  const volume = settings.volumes[uuid] || 1;
+  setUserVolumes(settings.volumes);
+  const node = new PannerNode(audioContext, audioPhysicsConfig);
+  userSpecificGainNode.gain.setValueAtTime(volume, audioContext.currentTime);
 
-      // default position is zero, facing south.
-      // note that for default cone values, orientation of speaker
-      // isn't significant
-      node.positionX.value = 0;
-      node.positionY.value = 0;
-      node.positionZ.value = 0;
+  // default position is zero, facing south.
+  // note that for default cone values, orientation of speaker
+  // isn't significant
+  node.positionX.value = 0;
+  node.positionY.value = 0;
+  node.positionZ.value = 0;
 
-      // Hook everything up
-      node.connect(outputGainNode);
-      audioSource.connect(node);
+  // Hook everything up
+  audioSource.connect(userSpecificGainNode);
+  userSpecificGainNode.connect(node);
+  node.connect(outputGainNode);
 
-      // Add panner node
-      addNode({ uuid, node });
+  // Add panner node
+  addNode({ uuid, node });
 
-      // Create and display client
-      addClient({ uuid, stream });
-    });
+  // Create and display client
+  addClient({ uuid, stream, userSpecificGainNode });
 }
 
 function subscribeToFeed(remoteFeed, id, privateId, room, video) {
@@ -204,6 +218,22 @@ export default function attachToRemoteFeed(id, video) {
         });
       }
 
+      function onData(event, label) {
+        if (isNil(event) || isEmpty(event)) return;
+        var data;
+        try {
+          data = JSON.parse(event);
+        } catch (err) {
+          return;
+        }
+        Janus.log(`Got data from feed ${id}:`, data, label);
+        switch (data.type) {
+          case 'clientConfigUpdate':
+            updateClient(data.uuid, data.client);
+            break;
+        }
+      }
+
       janus.getClient().attach({
         plugin: 'janus.plugin.videoroom',
         success: onSuccess,
@@ -211,15 +241,11 @@ export default function attachToRemoteFeed(id, video) {
         onmessage: onMessage,
         iceState: onIceState,
         webrtcState: onWebrtcState,
-        ondataopen: (label, protocol) => {
-          console.info(`Opened channel ${label} using protocol ${protocol}`);
-        },
-        ondata: (data, label) => {
-          console.info(`Got data from channel ${label}`);
-          console.info('Data:', data);
-        },
+        ondata: onData,
         onremotestream: onRemoteStream,
         oncleanup: onCleanUp,
+        ondata: onData,
+        ondataopen: onData,
       });
     }
   );

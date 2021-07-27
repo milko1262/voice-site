@@ -9,6 +9,7 @@ import {
   setOutputGainNode,
   setInputGainNode,
   setSwitchboardClient,
+  setThresholdNode,
 } from 'observables/audio';
 import { janus$, setClient, setStatus } from 'observables/janus';
 import { user$ } from 'observables/user';
@@ -17,6 +18,7 @@ import { useEffect, useState } from 'react';
 import { useObservable } from 'rxjs-hooks';
 import { pluck, take } from 'rxjs/operators';
 import { createAudioContext } from 'util/audio';
+import InputThresholdNode from 'util/nodes/input-threshold-node';
 import createJanusClient from 'util/janus/client';
 import takeLatest from 'util/observable/take-latest';
 import createSwitchboardClient from 'util/switchboard/switchboard-client';
@@ -59,8 +61,11 @@ function Home() {
 
     // Initialize input gain
     const inputGain = audioContext.createGain();
+    const thresholdNode = new InputThresholdNode(audioContext, 0);
+    inputGain.connect(thresholdNode.getNode());
     inputGain.gain.value = 1;
     setInputGainNode(inputGain);
+    setThresholdNode(thresholdNode);
 
     // Resume audio context within user intereaction on the page
     window.addEventListener('click', handleClickResume);
@@ -69,6 +74,9 @@ function Home() {
     gainNode.gain.value = 1.0;
     gainNode.connect(audioContext.destination);
     setOutputGainNode(gainNode);
+
+    // Resume audio context within user intereaction on the page
+    window.addEventListener('click', handleClickResume);
 
     // Resume audio context within user intereaction on the page
     window.addEventListener('click', handleClickResume);
@@ -96,6 +104,7 @@ function Home() {
       console.info('Connecting to janus');
       setStatus('Waiting to join room...');
       await client.initialize();
+      console.info('Janus client initialized. Waiting for room assignment...');
 
       // Initialize clients
       setClient(client);

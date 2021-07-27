@@ -11,7 +11,9 @@ import {
   setMuted,
   setInputVolume,
   setOutputVolume,
+  setUserVolumes,
   settings$,
+  setInputSensitivity,
 } from 'observables/settings';
 import nextApply from 'util/observable/next-apply';
 import { map, pluck, take } from 'rxjs/operators';
@@ -123,10 +125,19 @@ function isWithinDistance(firstPosition, secondPosition) {
 }
 
 const userUUID$ = user$.pipe(take(1), pluck('uuid'));
-const dataChannel$ = audio$.pipe(take(1), pluck('dataChannel'));
+const dataChannel$ = janus$.pipe(take(1), pluck('dataChannel'));
 const userSettings$ = settings$.pipe(
   take(1),
-  map(props(['muted', 'deafened', 'outputVolume', 'inputVolume']))
+  map(
+    props([
+      'muted',
+      'deafened',
+      'outputVolume',
+      'inputVolume',
+      'inputThreshold',
+      'volumes',
+    ])
+  )
 );
 
 function handleMessage(event) {
@@ -216,7 +227,6 @@ function handleMessage(event) {
           const videoRoom = await takeLatest(janus$.pipe(pluck('videoRoom')));
           if (videoRoom) await videoRoom.detach();
         }
-
         // Assign new room
         setRoom(room);
 
@@ -227,23 +237,41 @@ function handleMessage(event) {
       break;
     }
     case 'updateConfig': {
-      const { inputVolume, outputVolume } = message.config;
+      let {
+        muted,
+        deafened,
+        inputVolume,
+        outputVolume,
+        inputThreshold,
+        volumes,
+      } = message.config;
       console.info('Received message to update config:', message.config);
-
       // Convert values
       // They all come as strings in the config so need manually converted
-      let { muted, deafened } = message.config;
       muted = muted === 'true'; // Convert to boolean
       deafened = deafened === 'true'; // Convert to boolean
 
       forkJoin([dataChannel$, userUUID$, userSettings$]).subscribe(
-        ([dataChannel, uuid, settings]) => {
+        async ([dataChannel, uuid, settings]) => {
           const [
             currentMuted,
             currentDeafened,
             currentOutputVolume,
             currentInputVolume,
+            currentInputThreshold,
+            currentVolumes,
           ] = settings;
+
+          if (currentInputThreshold !== inputThreshold) {
+            setInputSensitivity(inputThreshold);
+          }
+
+          // Update volumes
+          if (volumes !== currentVolumes && !isNil(volumes)) {
+            setUserVolumes(volumes);
+          }
+
+          const dataChannelOpen = !!dataChannel && dataChannel.isOpen();
           if (outputVolume !== currentOutputVolume) {
             // Update volume
             setOutputVolume(outputVolume);
@@ -263,13 +291,15 @@ function handleMessage(event) {
 
           // Handle muted
           if (muted !== currentMuted) {
-            dataChannel.sendDataMessage({ uuid, muted });
+            if (dataChannelOpen)
+              sendConfigMessage(dataChannel, uuid, { muted });
             setMuted(muted);
           }
 
           // Handle deafened
           if (deafened !== currentDeafened) {
-            dataChannel.sendDataMessage({ uuid, deafened });
+            if (dataChannelOpen)
+              sendConfigMessage(dataChannel, uuid, { deafened });
             setDeafened(deafened);
           }
         }
@@ -279,6 +309,14 @@ function handleMessage(event) {
     default:
       break;
   }
+}
+
+function sendConfigMessage(dataChannel, uuid, message) {
+  dataChannel.sendDataMessage({
+    type: 'clientConfigUpdate',
+    uuid,
+    client: message,
+  });
 }
 
 function handleOpen(event) {
@@ -304,12 +342,13 @@ export default function createSwitchboardClient() {
   socket.onerror = handleError;
 
   function requestConfigUpdate(key, value, operation = 'SET') {
+    const valueStr = value.toString();
     const message = JSON.stringify({
       topic: 'requestConfigUpdate',
       command: {
         operation,
         key,
-        value: value.toString(), // Config stores everything as strings
+        value: value.toString() === '[object Object]' ? value : valueStr, // Config stores everything as strings
       },
     });
     socket.send(message);

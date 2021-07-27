@@ -1,7 +1,7 @@
-import { audio$, setDataChannel } from 'observables/audio';
 import {
   janus$,
   removeFeed,
+  setDataChannel,
   setId,
   setPrivateId,
   setStatus,
@@ -18,6 +18,7 @@ import {
   getDeviceMediaStream,
   getMediaStream,
 } from 'util/audio';
+import { audio$ } from 'observables/audio';
 import Janus from './janus';
 import attachToRemoteFeed from './listener';
 import createConfigChannel from './config-channel';
@@ -34,13 +35,13 @@ async function getStreamWithGainNode() {
   const stream = await (!isNil(device)
     ? getDeviceMediaStream(device)
     : getMediaStream({ audio: true, video: false }));
-  const [audioContext, inputGainNode] = await takeLatest(
-    audio$.pipe(map(props(['audioContext', 'inputGainNode'])))
+  const [audioContext, thresholdNode, inputGainNode] = await takeLatest(
+    audio$.pipe(map(props(['audioContext', 'thresholdNode', 'inputGainNode'])))
   );
   const source = audioContext.createMediaStreamSource(stream);
   const destination = audioContext.createMediaStreamDestination();
   source.connect(inputGainNode);
-  inputGainNode.connect(destination);
+  thresholdNode.getNode().connect(destination);
   return destination.stream;
 }
 
@@ -90,6 +91,7 @@ async function publishOwnFeed(videoRoom, useAudio) {
 }
 
 function joinAsPublisher(videoRoom) {
+  setStatus('Joining voice room...');
   user$.pipe(take(1)).subscribe(({ room, uuid: display, token }) => {
     const register = {
       request: 'join',
@@ -272,6 +274,7 @@ function onCleanUp() {
 
 export default function publishFeed(janus) {
   // Attach to videoroom plugin
+  console.info('Connected to Janus socket. Attaching plugin...');
   janus.attach({
     plugin: 'janus.plugin.videoroom',
     success: onAttach,
