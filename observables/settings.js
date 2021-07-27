@@ -198,6 +198,8 @@ export {
   setUserVolumes,
   requestOutputVolume,
   requestInputVolume,
+  setVolumeClient,
+  setVolume,
   setInputSensitivity,
   requestInputSensitivty,
   setVolumeClient,

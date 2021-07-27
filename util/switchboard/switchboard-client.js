@@ -275,7 +275,7 @@ function handleMessage(event) {
           if (volumes !== currentVolumes && !isNil(volumes)) {
             setUserVolumes(volumes);
           }
-
+          
           const dataChannelOpen = !!dataChannel && dataChannel.isOpen();
           if (outputVolume !== currentOutputVolume) {
             // Update volume
