@@ -10,6 +10,7 @@ import {
   setInputGainNode,
   setSwitchboardClient,
   setThresholdNode,
+  setSpeechNode,
 } from 'observables/audio';
 import { janus$, setClient, setStatus } from 'observables/janus';
 import { user$ } from 'observables/user';
@@ -20,6 +21,7 @@ import { pluck, take } from 'rxjs/operators';
 import { createAudioContext } from 'util/audio';
 import InputThresholdNode from 'util/nodes/input-threshold-node';
 import createJanusClient from 'util/janus/client';
+import SpeechNode from 'util/nodes/speech-node';
 import takeLatest from 'util/observable/take-latest';
 import createSwitchboardClient from 'util/switchboard/switchboard-client';
 import StatusModal from 'components/status-modal';
@@ -63,6 +65,8 @@ function Home() {
     const inputGain = audioContext.createGain();
     const thresholdNode = new InputThresholdNode(audioContext, 0);
     inputGain.connect(thresholdNode.getNode());
+    const speechNode = new SpeechNode(audioContext, -50);
+    setSpeechNode(speechNode);
     inputGain.gain.value = 1;
     setInputGainNode(inputGain);
     setThresholdNode(thresholdNode);

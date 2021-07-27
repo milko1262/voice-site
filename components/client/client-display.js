@@ -1,6 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import hark from 'hark';
 import { equals, isNil, prop } from 'ramda';
 import { audio$ } from 'observables/audio';
 import { user$ } from 'observables/user';
@@ -72,23 +71,19 @@ function ClientDisplay({ client, closeSession }) {
 
   // Handle stream change
   useEffect(() => {
-    const { stream } = client;
+    const { stream, speechNode } = client;
     console.info('Running stream attach effect for:', client);
     console.info('Stream:', stream);
     if (!stream) return undefined;
 
     async function attachStream() {
       const audioContext = await takeLatest(audioContext$);
-
       console.info('Started speech analyzer');
-      const options = {};
-      const speechEvents = hark(stream, options);
 
-      speechEvents.on('speaking', () => {
+      speechNode.on('speech_start', () => {
         setIsSpeaking(true);
       });
-
-      speechEvents.on('stopped_speaking', () => {
+      speechNode.on('speech_end', () => {
         setIsSpeaking(false);
       });
 

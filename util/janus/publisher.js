@@ -35,13 +35,24 @@ async function getStreamWithGainNode() {
   const stream = await (!isNil(device)
     ? getDeviceMediaStream(device)
     : getMediaStream({ audio: true, video: false }));
-  const [audioContext, thresholdNode, inputGainNode] = await takeLatest(
-    audio$.pipe(map(props(['audioContext', 'thresholdNode', 'inputGainNode'])))
-  );
+  const [audioContext, thresholdNode, inputGainNode, speechNode] =
+    await takeLatest(
+      audio$.pipe(
+        map(
+          props([
+            'audioContext',
+            'thresholdNode',
+            'inputGainNode',
+            'speechNode',
+          ])
+        )
+      )
+    );
   const source = audioContext.createMediaStreamSource(stream);
   const destination = audioContext.createMediaStreamDestination();
   source.connect(inputGainNode);
-  thresholdNode.getNode().connect(destination);
+  thresholdNode.getNode().connect(speechNode.getNode());
+  speechNode.getNode().connect(destination);
   return destination.stream;
 }
 

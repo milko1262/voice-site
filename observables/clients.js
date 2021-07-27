@@ -27,7 +27,8 @@ const defaultClientOptions = {
   talking: false,
   muted: false,
   deafened: false,
-  userSpecificGainNode: null,
+  speechNode: undefined,
+  userSpecificGainNode: undefined,
   update: new BehaviorSubject({}),
 };
 

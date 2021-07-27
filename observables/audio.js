@@ -13,6 +13,7 @@ const audio$ = new BehaviorSubject({
   inputGainNode: null,
   audioMeter: null,
   thresholdNode: null,
+  speechNode: null,
 });
 
 const applyAudio = nextApply(audio$);
@@ -48,6 +49,10 @@ function addListening(uuid) {
   });
 }
 
+function setSpeechNode(speechNode) {
+  applyAudio({ speechNode });
+}
+
 function removeListening(uuid) {
   audio$.pipe(take(1)).subscribe(({ listening }) => {
     const newListening = remove(uuid, listening);
@@ -75,4 +80,5 @@ export {
   setOutputGainNode,
   setInputGainNode,
   setThresholdNode,
+  setSpeechNode,
 };

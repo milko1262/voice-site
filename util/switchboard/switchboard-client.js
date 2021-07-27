@@ -28,6 +28,7 @@ import {
   calculateHeadDirectionVector,
   parseStringPositions,
 } from './positions';
+import SpeechNode from 'util/nodes/speech-node';
 
 function updateUserPosition(position) {
   audio$.pipe(take(1), map(prop('audioContext'))).subscribe((audioContext) => {
@@ -109,8 +110,12 @@ function initializeUserClient(uuid, token, room) {
     console.info("Initializing client's own stream");
     navigator.mediaDevices
       .getUserMedia({ audio: true })
-      .then((stream) => {
-        updateClient(uuid, { stream });
+      .then(async (stream) => {
+        const { speechNode } = await takeLatest(audio$);
+        updateClient(uuid, {
+          stream,
+          speechNode,
+        });
       })
       .catch(() => setError('INVALID_INPUT'));
   }

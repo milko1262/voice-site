@@ -12,6 +12,7 @@ import { user$ } from 'observables/user';
 import { isEmpty, isNil } from 'ramda';
 import { forkJoin } from 'rxjs';
 import { pluck, take } from 'rxjs/operators';
+import SpeechNode from 'util/nodes/speech-node';
 import takeLatest from 'util/observable/take-latest';
 import Janus from './janus';
 
@@ -34,6 +35,7 @@ async function addPeerClient(uuid, stream) {
   const { audioContext, outputGainNode } = await takeLatest(audio$);
   // Create panner node
   const userSpecificGainNode = audioContext.createGain();
+  const speechNode = new SpeechNode(audioContext, -50);
   const audioSource = audioContext.createMediaStreamSource(stream);
   const settings = await takeLatest(settings$);
   const volume = settings.volumes[uuid] || 1;
@@ -51,13 +53,14 @@ async function addPeerClient(uuid, stream) {
   // Hook everything up
   audioSource.connect(userSpecificGainNode);
   userSpecificGainNode.connect(node);
-  node.connect(outputGainNode);
+  node.connect(speechNode);
+  speechNode.connect(outputGainNode);
 
   // Add panner node
   addNode({ uuid, node });
 
   // Create and display client
-  addClient({ uuid, stream, userSpecificGainNode });
+  addClient({ uuid, stream, userSpecificGainNode, speechNode });
 }
 
 function subscribeToFeed(remoteFeed, id, privateId, room, video) {
