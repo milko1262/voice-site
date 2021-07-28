@@ -1,7 +1,7 @@
 import Node from './node';
 
 export default class InputThresholdNode extends Node {
-  constructor(audioContext, threshold) {
+  constructor(audioContext, threshold, max) {
     super(audioContext);
     this.threshold = threshold;
 
@@ -19,10 +19,10 @@ export default class InputThresholdNode extends Node {
         total += Math.abs(val);
       }
       // Root mean square calculation (RMS)
-      const rms = Math.sqrt(total / input.length);
+      const rms = Math.sqrt(total / (input.length / 2));
       // Calculate decibels (dB)
       const decibels = 20 * (Math.log(rms) / Math.log(10));
-      if (decibels < this.threshold) {
+      if (decibels < this.threshold || rms * 100 >= max) {
         for (var i = 0; i < input.length; i++) {
           output[i] = 0;
         }

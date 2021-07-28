@@ -35,7 +35,7 @@ function requestMute(muted) {
 }
 
 function toDecibel(percentage) {
-  return -50 + (percentage / 100) * 85;
+  return -100 + (percentage / 100) * 100;
 }
 
 function mute(muted) {
