@@ -79,12 +79,6 @@ function Home() {
     gainNode.connect(audioContext.destination);
     setOutputGainNode(gainNode);
 
-    // Resume audio context within user intereaction on the page
-    window.addEventListener('click', handleClickResume);
-
-    // Resume audio context within user intereaction on the page
-    window.addEventListener('click', handleClickResume);
-
     // Connect to switchboard
     console.info('Connecting to switchboard client');
     const switchboardClient = createSwitchboardClient();
