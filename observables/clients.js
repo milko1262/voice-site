@@ -1,16 +1,15 @@
 import {
   compose,
   concat,
-  isNil,
   mergeLeft,
   mergeRight,
   not,
-  omit,
   partition,
   propEq,
 } from 'ramda';
-import { asyncScheduler, BehaviorSubject, forkJoin } from 'rxjs';
+import { BehaviorSubject, forkJoin } from 'rxjs';
 import { map, pluck, take } from 'rxjs/operators';
+import takeLatest from 'util/observable/take-latest';
 import { user$ } from './user';
 
 // matchesClientUUID :: [BehaviorSubject] => Boolean
@@ -23,13 +22,14 @@ const defaultClientOptions = {
   uuid: undefined,
   username: undefined,
   room: undefined,
-
   stream: undefined,
-  node: undefined,
-
-  volume: 100,
+  volume: new BehaviorSubject(100),
   talking: false,
   muted: false,
+  deafened: false,
+  speechNode: undefined,
+  userSpecificGainNode: undefined,
+  update: new BehaviorSubject({}),
 };
 
 /**
@@ -45,9 +45,23 @@ function createClient(options = {}) {
 function updateClient(uuid, options) {
   clients$.pipe(take(1)).subscribe((clients) => {
     const [match, notMatch] = partition(matchesClientUUID(uuid), clients);
-    const newClients = concat(notMatch, match.map(mergeLeft(options)));
+    const matchedClients = match.map(mergeLeft(options));
+    matchedClients.forEach((client) => {
+      console.info('Update client:', client.uuid, client);
+      client.update.next(client);
+    });
+    const newClients = concat(notMatch, matchedClients);
     clients$.next(newClients);
   });
+}
+
+/**
+ * Retrieves a user by UUID
+ * @param {string} uuid User's id
+ */
+async function findClient(uuid) {
+  const clients = await takeLatest(clients$);
+  return clients.find(matchesClientUUID(uuid));
 }
 
 /**
@@ -55,23 +69,25 @@ function updateClient(uuid, options) {
  * The client provided must have been generated using {@link createClient}.
  * @param {object} client Client to add
  */
-function addClient(client = {}) {
-  clients$.pipe(take(1)).subscribe((clients) => {
-    const found = clients.find((current) => current.uuid === client.uuid);
-    let newClients;
+async function addClient(client = {}) {
+  const clients = await takeLatest(clients$);
+  const found = clients.find((current) => current.uuid === client.uuid);
+  let newClient;
+  let newClients;
 
-    if (found && found.removed) {
-      const newFoundClient = mergeLeft(client, omit(['removed'], found));
-      const filteredClients = clients.filter(
-        (current) => current.uuid !== client.uuid
-      );
-      newClients = [...filteredClients, newFoundClient];
-    } else {
-      newClients = [...clients, createClient(client)];
-    }
+  if (found) {
+    newClient = mergeLeft(client, found);
+    const filteredClients = clients.filter(
+      (current) => current.uuid !== client.uuid
+    );
+    newClients = [...filteredClients, newClient];
+  } else if (!found) {
+    newClient = createClient(client);
+    newClients = [...clients, newClient];
+  }
 
-    clients$.next(newClients);
-  });
+  clients$.next(newClients);
+  return newClient;
 }
 
 /**
@@ -91,27 +107,6 @@ function removeClient(uuid) {
 
     clients$.next(newClients);
   });
-}
-
-function softRemove(uuid) {
-  clients$.pipe(take(1)).subscribe((clients) => {
-    const [removed, notRemoved] = partition(matchesClientUUID(uuid), clients);
-    const newClients = concat(
-      notRemoved,
-      removed.map((current) => ({
-        ...current,
-        removed: true,
-      }))
-    );
-    clients$.next(newClients);
-  });
-  asyncScheduler.schedule(() => {
-    clients$.pipe(take(1)).subscribe((clients) => {
-      const found = clients.find((current) => current.uuid === uuid);
-      if (isNil(found) || isNil(found.removed)) return;
-      removeClient(uuid);
-    });
-  }, 10 * 1000);
 }
 
 /**
@@ -147,7 +142,7 @@ export {
   addClient,
   updateClient,
   removeClient,
-  softRemove,
   clearPeerClients,
   getActiveClient,
+  findClient,
 };

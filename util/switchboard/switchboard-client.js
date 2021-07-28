@@ -5,19 +5,37 @@ import {
   clients$,
 } from 'observables/clients';
 import { clone, equals, isNil, not, prop, props } from 'ramda';
-import { addPending, audio$, setAudioContext } from 'observables/audio';
-import handleRoomChange from 'util/janus/room/room-change-handler';
-import { setDeafened, setMuted, settings$ } from 'observables/settings';
+import { audio$, setAudioContext } from 'observables/audio';
+import {
+  setDeafened,
+  setMuted,
+  setInputVolume,
+  setOutputVolume,
+  setUserVolumes,
+  settings$,
+  setInputSensitivity,
+} from 'observables/settings';
 import nextApply from 'util/observable/next-apply';
 import { map, pluck, take } from 'rxjs/operators';
-import { setUsername, user$ } from 'observables/user';
+import { setRoom, setUsername, user$ } from 'observables/user';
 import { forkJoin } from 'rxjs';
+import { janus$, setError, setStatus } from 'observables/janus';
+import { nodes$, updateNode } from 'observables/nodes';
+import takeLatest from 'util/observable/take-latest';
 import {
   calculateDistance,
   calculateForwardDirectionVector,
   calculateHeadDirectionVector,
   parseStringPositions,
 } from './positions';
+
+function sendConfigMessage(dataChannel, uuid, message) {
+  dataChannel.sendDataMessage({
+    type: 'clientConfigUpdate',
+    uuid,
+    client: message,
+  });
+}
 
 function updateUserPosition(position) {
   audio$.pipe(take(1), map(prop('audioContext'))).subscribe((audioContext) => {
@@ -57,25 +75,34 @@ function updateUserPosition(position) {
 }
 
 function updatePeerPosition(client, position) {
-  // Don't update position if panner node is not initialized
-  if (!client || !client.node) return;
+  if (!client) return;
 
   const { player: uuid, x, y, z } = position;
-  const newNode = clone(client.node);
-  const forwardVector = calculateForwardDirectionVector(position);
 
-  // Update coordinates
-  newNode.positionX.value = x;
-  newNode.positionY.value = y;
-  newNode.positionZ.value = z;
+  // Don't update position if panner node is not initialized
+  nodes$
+    .pipe(
+      take(1),
+      map((nodes) => nodes.find((current) => current.uuid === uuid))
+    )
+    .subscribe((clientNode) => {
+      if (!clientNode || !clientNode.node) return;
+      const newNode = clone(clientNode.node);
+      const forwardVector = calculateForwardDirectionVector(position);
 
-  // Update forward direction
-  newNode.orientationX.value = forwardVector.x;
-  newNode.orientationY.value = forwardVector.y;
-  newNode.orientationZ.value = forwardVector.z;
+      // Update coordinates
+      newNode.positionX.value = x;
+      newNode.positionY.value = y;
+      newNode.positionZ.value = z;
 
-  // Update client node
-  updateClient(uuid, { node: newNode });
+      // Update forward direction
+      newNode.orientationX.value = forwardVector.x;
+      newNode.orientationY.value = forwardVector.y;
+      newNode.orientationZ.value = forwardVector.z;
+
+      // Update client node
+      updateNode(uuid, { node: newNode });
+    });
 }
 
 function initializeUserClient(uuid, token, room) {
@@ -88,9 +115,16 @@ function initializeUserClient(uuid, token, room) {
   // Initialize user media if available
   if (navigator.mediaDevices.getUserMedia) {
     console.info("Initializing client's own stream");
-    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
-      updateClient(uuid, { stream });
-    });
+    navigator.mediaDevices
+      .getUserMedia({ audio: true })
+      .then(async (stream) => {
+        const { speechNode } = await takeLatest(audio$);
+        updateClient(uuid, {
+          stream,
+          speechNode,
+        });
+      })
+      .catch(() => setError('INVALID_INPUT'));
   }
 }
 
@@ -103,10 +137,19 @@ function isWithinDistance(firstPosition, secondPosition) {
 }
 
 const userUUID$ = user$.pipe(take(1), pluck('uuid'));
-const dataChannel$ = audio$.pipe(take(1), pluck('dataChannel'));
+const dataChannel$ = janus$.pipe(take(1), pluck('dataChannel'));
 const userSettings$ = settings$.pipe(
   take(1),
-  map(props(['muted', 'deafened']))
+  map(
+    props([
+      'muted',
+      'deafened',
+      'outputVolume',
+      'inputVolume',
+      'inputThreshold',
+      'volumes',
+    ])
+  )
 );
 
 function handleMessage(event) {
@@ -165,20 +208,15 @@ function handleMessage(event) {
 
             const { player: uuid, player_name: username } = position;
 
-            clients$.pipe(take(1)).subscribe((clients) => {
-              let currentClient = clients.find(
+            clients$.pipe(take(1)).subscribe(async (clients) => {
+              const currentClient = clients.find(
                 (client) => client.uuid === uuid
               );
 
-              // Add new peer client if not found
-              if (isNil(currentClient)) {
-                currentClient = addClient({ uuid, username });
-                console.info('Added new client:', currentClient);
+              if (isNil(currentClient)) return;
 
-                // Listen to users
-                addPending(uuid);
-                console.info('Added to pending:', uuid);
-              }
+              // Update client if username not present
+              if (!currentClient.username) updateClient(uuid, { username });
 
               // Update positions
               updatePeerPosition(currentClient, position);
@@ -190,37 +228,85 @@ function handleMessage(event) {
     case 'joinRoom': {
       const { room } = message;
       console.info('Message to join room:', room);
-      handleRoomChange(room);
+      janus$.pipe(take(1), pluck('client')).subscribe(async (client) => {
+        if (!isNil(room)) {
+          // Detach feeds
+          const feeds = await takeLatest(janus$.pipe(pluck('feeds')));
+          await Promise.all(feeds.map((feed) => feed.detach()));
+          nextApply(janus$, { feeds: [] });
+
+          // Detach publisher
+          const videoRoom = await takeLatest(janus$.pipe(pluck('videoRoom')));
+          if (videoRoom) await videoRoom.detach();
+        }
+        // Assign new room
+        setRoom(room);
+
+        // Connect client to new room
+        setStatus('Joining voice room...');
+        client.connect();
+      });
       break;
     }
     case 'updateConfig': {
-      console.info('Received message to update config');
+      const { inputVolume, outputVolume, inputThreshold, volumes } =
+        message.config;
       let { muted, deafened } = message.config;
-
+      console.info('Received message to update config:', message.config);
       // Convert values
       // They all come as strings in the config so need manually converted
       muted = muted === 'true'; // Convert to boolean
       deafened = deafened === 'true'; // Convert to boolean
 
       forkJoin([dataChannel$, userUUID$, userSettings$]).subscribe(
-        ([dataChannel, uuid, settings]) => {
+        async ([dataChannel, uuid, settings]) => {
+          const [
+            currentMuted,
+            currentDeafened,
+            currentOutputVolume,
+            currentInputVolume,
+            currentInputThreshold,
+            currentVolumes,
+          ] = settings;
+
+          if (currentInputThreshold !== inputThreshold) {
+            setInputSensitivity(inputThreshold);
+          }
+
+          // Update volumes
+          if (volumes !== currentVolumes && !isNil(volumes)) {
+            setUserVolumes(volumes);
+          }
+
+          const dataChannelOpen = !!dataChannel && dataChannel.isOpen();
+          if (outputVolume !== currentOutputVolume) {
+            // Update volume
+            setOutputVolume(outputVolume);
+          }
+
+          if (currentInputVolume !== inputVolume) {
+            // Update input volume
+            setInputVolume(inputVolume);
+          }
+
           if (!dataChannel || !dataChannel.isOpen()) {
             setMuted(muted);
             setDeafened(deafened);
+            console.info('Data channel not open.');
             return;
           }
 
-          const [currentMuted, currentDeafened] = settings;
-
           // Handle muted
           if (muted !== currentMuted) {
-            dataChannel.sendDataMessage({ uuid, muted });
+            if (dataChannelOpen)
+              sendConfigMessage(dataChannel, uuid, { muted });
             setMuted(muted);
           }
 
           // Handle deafened
           if (deafened !== currentDeafened) {
-            dataChannel.sendDataMessage({ uuid, deafened });
+            if (dataChannelOpen)
+              sendConfigMessage(dataChannel, uuid, { deafened });
             setDeafened(deafened);
           }
         }
@@ -255,16 +341,21 @@ export default function createSwitchboardClient() {
   socket.onerror = handleError;
 
   function requestConfigUpdate(key, value, operation = 'SET') {
+    const valueStr = value.toString();
     const message = JSON.stringify({
       topic: 'requestConfigUpdate',
       command: {
         operation,
         key,
-        value: value.toString(), // Config stores everything as strings
+        value: value.toString() === '[object Object]' ? value : valueStr, // Config stores everything as strings
       },
     });
     socket.send(message);
   }
 
-  return { socket, requestConfigUpdate };
+  function close() {
+    socket.close(1000);
+  }
+
+  return { socket, close, requestConfigUpdate };
 }

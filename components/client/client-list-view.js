@@ -14,15 +14,13 @@ function ClientListView({ closeSession }) {
         'lg:px-12 lg:grid-cols-3 lg:gap-y-3 lg:gap-x-10 lg:py-10'
       )}
     >
-      {clients
-        .filter((client) => !client.removed)
-        .map((client) => (
-          <ClientDisplay
-            key={client.uuid}
-            client={client}
-            closeSession={closeSession}
-          />
-        ))}
+      {clients.map((client) => (
+        <ClientDisplay
+          key={client.uuid}
+          client={client}
+          closeSession={closeSession}
+        />
+      ))}
     </div>
   );
 }

@@ -6,16 +6,21 @@ import nextApply from 'util/observable/next-apply';
 const audio$ = new BehaviorSubject({
   session: null,
   switchboardClient: null,
-  dataChannel: null,
   mediaPublisher: null,
   mediaListener: null,
   audioContext: null,
+  outputGainNode: null,
+  inputGainNode: null,
   audioMeter: null,
-  pendingListen: [],
-  listening: [],
+  thresholdNode: null,
+  speechNode: null,
 });
 
 const applyAudio = nextApply(audio$);
+
+function setThresholdNode(thresholdNode) {
+  applyAudio({ thresholdNode });
+}
 
 function setSession(session) {
   applyAudio({ session });
@@ -33,16 +38,8 @@ function setMediaListener(mediaListener) {
   applyAudio({ mediaListener });
 }
 
-function setDataChannel(dataChannel) {
-  applyAudio({ dataChannel });
-}
-
 function setAudioContext(audioContext) {
   applyAudio({ audioContext });
-}
-
-function setAudioMeter(audioMeter) {
-  applyAudio({ audioMeter });
 }
 
 function addListening(uuid) {
@@ -52,6 +49,10 @@ function addListening(uuid) {
   });
 }
 
+function setSpeechNode(speechNode) {
+  applyAudio({ speechNode });
+}
+
 function removeListening(uuid) {
   audio$.pipe(take(1)).subscribe(({ listening }) => {
     const newListening = remove(uuid, listening);
@@ -59,31 +60,25 @@ function removeListening(uuid) {
   });
 }
 
-function addPending(uuid) {
-  audio$.pipe(take(1)).subscribe(({ pendingListen }) => {
-    const newPending = appendIfNotPresent(uuid, pendingListen);
-    applyAudio({ pendingListen: newPending });
-  });
+function setOutputGainNode(outputGainNode) {
+  applyAudio({ outputGainNode });
 }
 
-function removePending(uuid) {
-  audio$.pipe(take(1)).subscribe(({ pendingListen }) => {
-    const newPending = remove(uuid, pendingListen);
-    applyAudio({ pendingListen: newPending });
-  });
+function setInputGainNode(gainNode) {
+  applyAudio({ inputGainNode: gainNode });
 }
 
 export {
   audio$,
   addListening,
   removeListening,
-  addPending,
-  removePending,
   setSession,
   setSwitchboardClient,
   setMediaPublisher,
   setMediaListener,
-  setDataChannel,
   setAudioContext,
-  setAudioMeter,
+  setOutputGainNode,
+  setInputGainNode,
+  setThresholdNode,
+  setSpeechNode,
 };

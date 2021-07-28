@@ -12,7 +12,13 @@ function getMediaStream(constraints) {
 }
 
 function getDeviceMediaStream(device) {
-  return getMediaStream({ audio: { deviceId: device.deviceId, noiseSupression: true} });
+  return getMediaStream({
+    audio: {
+      deviceId: device.deviceId,
+      noiseSuppression: true, // WARNING: this is not supported on Safari
+      echoCancellation: true, // This is supported on all browsers (but internet explorer)
+    },
+  });
 }
 
 function createAudioContext() {

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { pick, pluck, propOr } from 'ramda';
-import { distinct, map } from 'rxjs/operators';
+import { pick, pluck, propOr, prop } from 'ramda';
+import { distinct, map, distinctUntilChanged } from 'rxjs/operators';
 import {
   settings$,
   setInputDevice,
-  setInputVolume,
-  setOutputVolume,
+  requestOutputVolume,
   setOutputDevice,
+  requestInputVolume,
+  setOutputVolume,
 } from 'observables/settings';
 import Select from 'components/select';
 import Slider from 'components/slider';
@@ -48,12 +49,32 @@ const devicesPipe$ = settings$.pipe(
   distinct()
 );
 
+const outputVolume$ = settings$.pipe(
+  map(prop('outputVolume')),
+  distinctUntilChanged()
+);
+
+const inputVolume$ = settings$.pipe(
+  map(prop('inputVolume')),
+  distinctUntilChanged()
+);
+
 function SettingsModal() {
   const devices = useObservable(() => devicesPipe$);
   const [inputDevices, setInputDevices] = useState(['Default']);
   const [outputDevices, setOutputDevices] = useState(['Default']);
+  const [outputVolumePercentage, setOutputVolumePercentage] = useState(100);
+  const [inputVolume, setInputVolume] = useState(100);
 
   useEffect(() => {
+    const outputVolumeSub = outputVolume$.subscribe((outputVolume) => {
+      setOutputVolumePercentage(Math.round(outputVolume * 100.0));
+    });
+
+    const inputVolumeSub = inputVolume$.subscribe((volume) => {
+      setInputVolume(Math.round(volume * 100.0));
+    });
+
     async function fetchAudioDevices() {
       const foundInputs = await findInputDevices();
       const foundOutputs = await findOutputDevices();
@@ -65,14 +86,19 @@ function SettingsModal() {
     }
 
     fetchAudioDevices();
+
+    return () => {
+      outputVolumeSub.unsubscribe();
+      inputVolumeSub.unsubscribe();
+    };
   }, []);
 
   function handleOutputVolumeChange(volume) {
-    setOutputVolume(volume);
+    requestOutputVolume(volume);
   }
 
   function handleInputVolumeChange(volume) {
-    setInputVolume(volume);
+    requestInputVolume(volume);
   }
 
   function handleInputSelect(device) {
@@ -94,20 +120,22 @@ function SettingsModal() {
             <span>Master Volume</span>
             <Slider
               className="mt-2"
-              initial={100}
+              initial={outputVolumePercentage}
               min={0}
               max={100}
-              onChange={handleOutputVolumeChange}
+              onChange={setOutputVolume}
+              onComplete={handleOutputVolumeChange}
             />
           </div>
           <div className="mt-4">
             <span>Input Volume</span>
             <Slider
               className="mt-2"
-              initial={100}
+              initial={inputVolume}
               min={0}
               max={100}
-              onChange={handleInputVolumeChange}
+              onChange={setInputVolume}
+              onComplete={handleInputVolumeChange}
             />
           </div>
           <div className="mt-4">

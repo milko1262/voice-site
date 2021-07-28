@@ -81,13 +81,26 @@ Thumb.displayName = 'SliderThumb';
 
 const Slider = forwardRef(
   (
-    { className, initial, min, max, onChange, thumb, disabled, variant },
+    {
+      className,
+      initial,
+      min,
+      max,
+      onChange,
+      thumb,
+      disabled,
+      variant,
+      onComplete,
+      getText,
+    },
     ref
   ) => {
-    const initialPercentage = calculatePercentage(initial, min, max);
+    const initialValue = typeof initial === 'object' ? initial.value : initial;
+    const initialPercentage = calculatePercentage(initialValue, min, max);
     const rangeRef = useRef();
     const rangeProgressRef = useRef();
     const thumbRef = useRef();
+    const currentValueRef = useRef();
     const currentRef = useRef();
     const diff = useRef();
 
@@ -95,6 +108,7 @@ const Slider = forwardRef(
       (value, percentage) => {
         // Update progress bar
         rangeProgressRef.current.style.width = calculateWidth(percentage);
+        currentValueRef.current = value;
 
         // Update thumb position
         if (thumb) {
@@ -116,15 +130,17 @@ const Slider = forwardRef(
             width,
             minWidth
           );
-          currentRef.current.textContent = `${value}%`;
+          currentRef.current.textContent = getText
+            ? getText(value)
+            : `${value}%`;
         }
       },
       [thumb]
     );
 
     useEffect(() => {
-      handleUpdate(initial, initialPercentage);
-    }, [initial, initialPercentage, handleUpdate]);
+      handleUpdate(initialValue, initialPercentage);
+    }, [initialValue, initialPercentage, handleUpdate]);
 
     function handleMouseMove(event) {
       let end = rangeRef.current.offsetWidth;
@@ -148,6 +164,8 @@ const Slider = forwardRef(
     }
 
     function handleMouseUp() {
+      console.info('Complete.');
+      if (onComplete) onComplete(currentValueRef.current);
       document.removeEventListener('mouseup', handleMouseUp);
       document.removeEventListener('mousemove', handleMouseMove);
     }

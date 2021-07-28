@@ -4,7 +4,7 @@ function fetchUserAvatar(username) {
   return fetch(`/api/avatar?user=${username}`);
 }
 
-export default function ClientAvatar({ client, onClick, clientType }) {
+export default function ClientAvatar({ client, onClick }) {
   const [avatar, setAvatar] = useState('/steve-avatar.png');
 
   useEffect(() => {
@@ -40,8 +40,6 @@ export default function ClientAvatar({ client, onClick, clientType }) {
     };
   }, [client.stream]);
 
-  const isSelf = clientType === 'self';
-
   return (
     /* eslint-disable jsx-a11y/click-events-have-key-events */
     /* eslint-disable jsx-a11y/interactive-supports-focus */
@@ -57,12 +55,6 @@ export default function ClientAvatar({ client, onClick, clientType }) {
         width="auto"
         height="auto"
       />
-      {!isSelf && !client.muted && (
-        <img className="absolute w-9/12" src="/mute.png" alt="Mute icon" />
-      )}
-      {!isSelf && client.muted && (
-        <img className="absolute w-9/12" src="/muted.png" alt="Unmute icon" />
-      )}
     </div>
   );
 }

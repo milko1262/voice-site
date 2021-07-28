@@ -1,29 +1,26 @@
-import { take } from 'rxjs/operators';
+import { clone, isNil } from 'ramda';
+import { filter, pluck, take, takeWhile } from 'rxjs/operators';
 import nextApply from 'util/observable/next-apply';
+import takeLatest from 'util/observable/take-latest';
 import { audio$ } from './audio';
+import { findClient } from './clients';
+import { janus$ } from './janus';
 
 const { BehaviorSubject } = require('rxjs');
 
 const settings$ = new BehaviorSubject({
   muted: false,
   deafened: false,
+  wasMutedOffDeafend: false,
   inputVolume: 1,
   outputVolume: 1,
+  inputThreshold: 50,
   inputDevice: 'Default',
   outputDevice: 'Default',
+  volumes: {},
 });
 
 const applySetting = nextApply(settings$);
-
-function requestMute(muted) {
-  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
-    switchboardClient.requestConfigUpdate('muted', muted);
-  });
-}
-
-function setMuted(muted) {
-  applySetting({ muted });
-}
 
 function requestDeafen(deafened) {
   audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
@@ -31,15 +28,102 @@ function requestDeafen(deafened) {
   });
 }
 
+function requestMute(muted) {
+  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
+    switchboardClient.requestConfigUpdate('muted', muted);
+  });
+}
+
+function toDecibel(percentage) {
+  return -100 + (percentage / 100) * 100;
+}
+
+function mute(muted) {
+  janus$
+    .pipe(
+      filter((janus) => !!janus.videoRoom && janus.videoRoom.webrtcStuff.pc)
+    )
+    .subscribe(({ videoRoom }) => {
+      console.info('Updated muted:', muted);
+      if (muted) videoRoom.muteAudio();
+      else videoRoom.unmuteAudio();
+    });
+}
+
+function deafen(deafened) {
+  audio$
+    .pipe(filter(({ audioContext }) => !!audioContext))
+    .subscribe(({ audioContext }) => {
+      if (deafened && audioContext.state === 'running') audioContext.suspend();
+      else if (!deafened && audioContext.state === 'suspended')
+        audioContext.resume();
+    });
+}
+
+function setMuted(muted) {
+  mute(muted);
+  applySetting({ muted });
+
+  if (!muted) {
+    settings$.pipe(take(1)).subscribe(({ wasMutedOffDeafend }) => {
+      if (!wasMutedOffDeafend) return;
+      deafen(false);
+      applySetting({ deafened: false });
+      requestDeafen(false);
+      applySetting({ wasMutedOffDeafend: false });
+    });
+  }
+}
+
 function setDeafened(deafened) {
+  settings$.pipe(take(1)).subscribe(({ muted, wasMutedOffDeafend }) => {
+    if (!deafened) {
+      if (wasMutedOffDeafend && muted) {
+        mute(false);
+        applySetting({ muted: false });
+        requestMute(false);
+      }
+      applySetting({ wasMutedOffDeafend: false });
+      return;
+    }
+    if (muted) return;
+    mute(true);
+    applySetting({ muted: true });
+    requestMute(true);
+    applySetting({ wasMutedOffDeafend: true });
+  });
+
   applySetting({ deafened });
+  deafen(deafened);
+}
+
+function requestInputVolume(volume) {
+  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
+    switchboardClient.requestConfigUpdate('inputVolume', volume / 100.0);
+  });
 }
 
 function setInputVolume(volume) {
+  audio$.pipe(take(1)).subscribe(({ inputGainNode, audioContext }) => {
+    inputGainNode.gain.setValueAtTime(volume, audioContext.currentTime);
+  });
   applySetting({ inputVolume: volume });
 }
 
+function requestOutputVolume(volume) {
+  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
+    switchboardClient.requestConfigUpdate(
+      'outputVolume',
+      Math.max(volume / 100.0, 0)
+    );
+  });
+}
+
 function setOutputVolume(volume) {
+  audio$.pipe(take(1)).subscribe(({ audioContext, outputGainNode }) => {
+    console.info('Set output node:', volume);
+    outputGainNode.gain.setValueAtTime(volume, audioContext.currentTime);
+  });
   applySetting({ outputVolume: volume });
 }
 
@@ -49,6 +133,58 @@ function setInputDevice(inputDevice) {
 
 function setOutputDevice(outputDevice) {
   applySetting({ outputDevice });
+}
+
+function setInputSensitivity(inputThreshold) {
+  audio$.pipe(take(1)).subscribe(({ thresholdNode }) => {
+    thresholdNode.setThreshold(toDecibel(inputThreshold));
+  });
+  applySetting({ inputThreshold });
+}
+
+function requestInputSensitivty(inputThreshold) {
+  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
+    switchboardClient.requestConfigUpdate('inputThreshold', inputThreshold);
+  });
+}
+
+async function requestUserVolume(uuid, volume) {
+  const settings = await takeLatest(settings$);
+
+  audio$
+    .pipe(take(1), pluck('switchboardClient'))
+    .subscribe((switchboardClient) => {
+      const newVolumes = clone(settings.volumes);
+      newVolumes[uuid] = volume;
+      switchboardClient.requestConfigUpdate(`volumes`, newVolumes, 'SSET');
+    });
+}
+
+async function setVolumeClient(client, volume, audioObj) {
+  if (isNil(client)) return;
+  const { volumes, audioContext } = audioObj || (await takeLatest(audio$));
+  client.volume.next(volume * 100.0);
+  console.log(`Set volume: ${volume}`, client);
+  client.userSpecificGainNode.gain.setValueAtTime(
+    volume,
+    audioContext.currentTime
+  );
+  volumes[client.uuid] = volume;
+}
+
+async function setVolume(uuid, volume) {
+  const client = await findClient(uuid);
+  return setVolumeClient(client, volume);
+}
+
+async function setUserVolumes(newVolumes) {
+  const { volumes } = await takeLatest(settings$);
+  const audio = await takeLatest(audio$);
+  const entries = Object.entries(newVolumes);
+  entries.forEach(([uuid, volume]) => {
+    if (volume === volumes[uuid]) return;
+    setVolume(uuid, volume, audio);
+  });
 }
 
 export {
@@ -61,4 +197,13 @@ export {
   setInputVolume,
   setOutputDevice,
   setOutputVolume,
+  requestUserVolume,
+  setUserVolumes,
+  requestOutputVolume,
+  requestInputVolume,
+  setVolumeClient,
+  setVolume,
+  setInputSensitivity,
+  requestInputSensitivty,
+  toDecibel,
 };
