@@ -7,7 +7,6 @@ import {
   setStatus,
   setStream,
   setVideoRoom,
-  setStatus,
 } from 'observables/janus';
 import { user$ } from 'observables/user';
 import { settings$ } from 'observables/settings';
