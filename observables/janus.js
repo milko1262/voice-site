@@ -43,7 +43,6 @@ function setStatus(status) {
   applyJanus({ status });
 }
 
-
 function setError(error) {
   applyJanus({ error });
 }

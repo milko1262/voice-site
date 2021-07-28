@@ -4205,11 +4205,6 @@ which@^2.0.1:
   dependencies:
     isexe "^2.0.0"
 
-wildemitter@^1.2.0:
-  version "1.2.1"
-  resolved "https://registry.npmjs.org/wildemitter/-/wildemitter-1.2.1.tgz"
-  integrity sha512-UMmSUoIQSir+XbBpTxOTS53uJ8s/lVhADCkEbhfRjUGFDPme/XGOb0sBWLx5sTz7Wx/2+TlAw1eK9O5lw5PiEw==
-
 word-wrap@^1.2.3:
   version "1.2.3"
   resolved "https://registry.npmjs.org/word-wrap/-/word-wrap-1.2.3.tgz"

@@ -130,7 +130,7 @@ const Slider = forwardRef(
             width,
             minWidth
           );
-          currentRef.current.textContent = !!getText
+          currentRef.current.textContent = getText
             ? getText(value)
             : `${value}%`;
         }

@@ -155,23 +155,11 @@ async function requestUserVolume(uuid, volume) {
     });
 }
 
-async function setUserVolumes(newVolumes) {
-  const { volumes } = await takeLatest(settings$);
-  const audio = await takeLatest(audio$);
-  const entries = Object.entries(newVolumes);
-  for (const [uuid, volume] of entries) {
-    if (volume === volumes[uuid]) continue;
-    setVolume(uuid, volume, audio);
-  }
-}
-
 async function setVolumeClient(client, volume, audioObj) {
   if (isNil(client)) return;
-  const { volumes, audioContext } = !!audioObj
-    ? audioObj
-    : await takeLatest(audio$);
+  const { volumes, audioContext } = audioObj || (await takeLatest(audio$));
   client.volume.next(volume * 100.0);
-  console.log('Set volume: ' + volume, client);
+  console.log(`Set volume: ${volume}`, client);
   client.userSpecificGainNode.gain.setValueAtTime(
     volume,
     audioContext.currentTime
@@ -182,6 +170,16 @@ async function setVolumeClient(client, volume, audioObj) {
 async function setVolume(uuid, volume) {
   const client = await findClient(uuid);
   return setVolumeClient(client, volume);
+}
+
+async function setUserVolumes(newVolumes) {
+  const { volumes } = await takeLatest(settings$);
+  const audio = await takeLatest(audio$);
+  const entries = Object.entries(newVolumes);
+  entries.forEach(([uuid, volume]) => {
+    if (volume === volumes[uuid]) return;
+    setVolume(uuid, volume, audio);
+  });
 }
 
 export {
@@ -202,7 +200,5 @@ export {
   setVolume,
   setInputSensitivity,
   requestInputSensitivty,
-  setVolumeClient,
-  setVolume,
   toDecibel,
 };

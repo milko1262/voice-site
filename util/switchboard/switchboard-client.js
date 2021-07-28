@@ -28,7 +28,14 @@ import {
   calculateHeadDirectionVector,
   parseStringPositions,
 } from './positions';
-import SpeechNode from 'util/nodes/speech-node';
+
+function sendConfigMessage(dataChannel, uuid, message) {
+  dataChannel.sendDataMessage({
+    type: 'clientConfigUpdate',
+    uuid,
+    client: message,
+  });
+}
 
 function updateUserPosition(position) {
   audio$.pipe(take(1), map(prop('audioContext'))).subscribe((audioContext) => {
@@ -242,14 +249,9 @@ function handleMessage(event) {
       break;
     }
     case 'updateConfig': {
-      let {
-        muted,
-        deafened,
-        inputVolume,
-        outputVolume,
-        inputThreshold,
-        volumes,
-      } = message.config;
+      const { inputVolume, outputVolume, inputThreshold, volumes } =
+        message.config;
+      let { muted, deafened } = message.config;
       console.info('Received message to update config:', message.config);
       // Convert values
       // They all come as strings in the config so need manually converted
@@ -275,7 +277,7 @@ function handleMessage(event) {
           if (volumes !== currentVolumes && !isNil(volumes)) {
             setUserVolumes(volumes);
           }
-          
+
           const dataChannelOpen = !!dataChannel && dataChannel.isOpen();
           if (outputVolume !== currentOutputVolume) {
             // Update volume
@@ -314,14 +316,6 @@ function handleMessage(event) {
     default:
       break;
   }
-}
-
-function sendConfigMessage(dataChannel, uuid, message) {
-  dataChannel.sendDataMessage({
-    type: 'clientConfigUpdate',
-    uuid,
-    client: message,
-  });
 }
 
 function handleOpen(event) {

@@ -5,8 +5,8 @@ import {
   settings$,
   toDecibel,
 } from 'observables/settings';
-import Slider from './slider';
 import { distinctUntilChanged, pluck } from 'rxjs/operators';
+import Slider from './slider';
 
 function SensitivityIndicator() {
   const [sensitivity, setSensitivity] = useState(0);

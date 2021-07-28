@@ -12,7 +12,6 @@ import Microphone from 'icons/Microphone';
 import MicrophoneMuted from 'icons/MicrophoneMuted';
 import VolumeMuted from 'icons/VolumeMuted';
 import Volume from 'icons/Volume';
-import Slider from '../slider';
 import ClientStatus from './client-status';
 import ClientAvatar from './client-avatar';
 import ClientInput from './client-input';
