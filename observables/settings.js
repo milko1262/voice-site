@@ -1,5 +1,5 @@
 import { clone, isNil } from 'ramda';
-import { pluck, take, takeWhile } from 'rxjs/operators';
+import { filter, pluck, take, takeWhile } from 'rxjs/operators';
 import nextApply from 'util/observable/next-apply';
 import takeLatest from 'util/observable/take-latest';
 import { audio$ } from './audio';
@@ -40,19 +40,24 @@ function toDecibel(percentage) {
 
 function mute(muted) {
   janus$
-    .pipe(takeWhile(({ videoRoom }) => !isNil(videoRoom)))
+    .pipe(
+      filter((janus) => !!janus.videoRoom && janus.videoRoom.webrtcStuff.pc)
+    )
     .subscribe(({ videoRoom }) => {
+      console.info('Updated muted:', muted);
       if (muted) videoRoom.muteAudio();
       else videoRoom.unmuteAudio();
     });
 }
 
 function deafen(deafened) {
-  audio$.pipe(take(1), pluck('audioContext')).subscribe((audioContext) => {
-    if (deafened && audioContext.state === 'running') audioContext.suspend();
-    else if (!deafened && audioContext.state === 'suspended')
-      audioContext.resume();
-  });
+  audio$
+    .pipe(filter(({ audioContext }) => !!audioContext))
+    .subscribe(({ audioContext }) => {
+      if (deafened && audioContext.state === 'running') audioContext.suspend();
+      else if (!deafened && audioContext.state === 'suspended')
+        audioContext.resume();
+    });
 }
 
 function setMuted(muted) {
