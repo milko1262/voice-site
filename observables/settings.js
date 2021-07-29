@@ -3,8 +3,9 @@ import { filter, pluck, take, takeWhile } from 'rxjs/operators';
 import nextApply from 'util/observable/next-apply';
 import takeLatest from 'util/observable/take-latest';
 import { audio$ } from './audio';
-import { findClient } from './clients';
+import { findClient, updateClient } from './clients';
 import { janus$ } from './janus';
+import { user$ } from './user';
 
 const { BehaviorSubject } = require('rxjs');
 
@@ -39,6 +40,7 @@ function toDecibel(percentage) {
 }
 
 function mute(muted) {
+  updateSelfClient({ muted });
   janus$
     .pipe(
       filter((janus) => !!janus.videoRoom && janus.videoRoom.webrtcStuff.pc)
@@ -51,6 +53,7 @@ function mute(muted) {
 }
 
 function deafen(deafened) {
+  updateSelfClient({ deafened });
   audio$
     .pipe(filter(({ audioContext }) => !!audioContext))
     .subscribe(({ audioContext }) => {
@@ -142,6 +145,11 @@ function setInputSensitivity(inputThreshold) {
   applySetting({ inputThreshold });
 }
 
+async function updateSelfClient(settings) {
+  const { uuid } = await takeLatest(user$);
+  updateClient(uuid, settings);
+}
+
 function requestInputSensitivty(inputThreshold) {
   audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
     switchboardClient.requestConfigUpdate('inputThreshold', inputThreshold);
@@ -206,4 +214,5 @@ export {
   setInputSensitivity,
   requestInputSensitivty,
   toDecibel,
+  updateSelfClient,
 };

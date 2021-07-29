@@ -50,6 +50,7 @@ function ClientDisplay({ client, closeSession }) {
   const containerRef = useRef();
   const analyzerRef = useRef();
   const audioRef = useRef();
+  const { speechNode } = client;
   const client$ = client.update.pipe(distinctUntilChanged());
 
   useEffect(() => {
@@ -59,6 +60,8 @@ function ClientDisplay({ client, closeSession }) {
     const clientSub = client$.subscribe(
       ({ muted: isMuted, deafened: isDeafened }) => {
         setMuted(isMuted);
+        if (isMuted) setIsSpeaking(false);
+        else speechNode.setSpeaking(false);
         setDeafened(isDeafened);
       }
     );
@@ -71,7 +74,7 @@ function ClientDisplay({ client, closeSession }) {
 
   // Handle stream change
   useEffect(() => {
-    const { stream, speechNode } = client;
+    const { stream } = client;
     console.info('Running stream attach effect for:', client);
     console.info('Stream:', stream);
     if (!stream) return undefined;
@@ -81,7 +84,7 @@ function ClientDisplay({ client, closeSession }) {
       console.info('Started speech analyzer');
 
       speechNode.on('speech_start', () => {
-        setIsSpeaking(true);
+        setIsSpeaking(!muted);
       });
       speechNode.on('speech_end', () => {
         setIsSpeaking(false);

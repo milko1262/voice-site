@@ -27,6 +27,10 @@ export default class SpeechNode extends Node {
       this.call('speech_start');
     };
 
+    this.setSpeaking = (speaking) => {
+      isSpeaking = speaking;
+    };
+
     this.call = (type) => {
       var arr = callbacks[type] || [];
       arr.forEach((callback) => callback());
