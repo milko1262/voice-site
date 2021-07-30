@@ -53,8 +53,8 @@ async function addPeerClient(uuid, stream) {
   // Hook everything up
   audioSource.connect(userSpecificGainNode);
   userSpecificGainNode.connect(node);
-  node.connect(speechNode);
-  speechNode.connect(outputGainNode);
+  node.connect(speechNode.getNode());
+  speechNode.getNode().connect(outputGainNode);
 
   // Add panner node
   addNode({ uuid, node });

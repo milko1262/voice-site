@@ -23,13 +23,13 @@ const defaultClientOptions = {
   username: undefined,
   room: undefined,
   stream: undefined,
-  volume: new BehaviorSubject(100),
+  volume: {}, // Obsverable
   talking: false,
   muted: false,
   deafened: false,
   speechNode: undefined,
   userSpecificGainNode: undefined,
-  update: new BehaviorSubject({}),
+  update: {}, // Observable
 };
 
 /**
@@ -39,7 +39,10 @@ const defaultClientOptions = {
  * @returns
  */
 function createClient(options = {}) {
-  return mergeRight(defaultClientOptions, options);
+  const client = mergeRight(defaultClientOptions, options);
+  client.volume = new BehaviorSubject(100);
+  client.update = new BehaviorSubject({});
+  return client;
 }
 
 function updateClient(uuid, options) {

@@ -152,6 +152,17 @@ const userSettings$ = settings$.pipe(
   )
 );
 
+async function cleanUpPeerFeeds() {
+  // Detach feeds
+  const feeds = await takeLatest(janus$.pipe(pluck('feeds')));
+  await Promise.all(feeds.map((feed) => feed.detach()));
+  nextApply(janus$, { feeds: [] });
+
+  // Detach publisher
+  const videoRoom = await takeLatest(janus$.pipe(pluck('videoRoom')));
+  if (videoRoom) await videoRoom.detach();
+}
+
 function handleMessage(event) {
   let message = event.data;
 
@@ -174,8 +185,20 @@ function handleMessage(event) {
               token = defaultToken,
               room = defaultRoom,
             } = message;
+
             console.info('Initializing user client');
             initializeUserClient(uuid, token, room);
+
+            if (isNil(room)) return;
+
+            janus$.pipe(take(1), pluck('client')).subscribe(async (client) => {
+              // Remove any previously attached peers if previous room is not null
+              await cleanUpPeerFeeds();
+
+              // Connect client to new room
+              setStatus('Joining voice room...');
+              client.connect();
+            });
           }
         );
       break;
@@ -229,16 +252,9 @@ function handleMessage(event) {
       const { room } = message;
       console.info('Message to join room:', room);
       janus$.pipe(take(1), pluck('client')).subscribe(async (client) => {
-        if (!isNil(room)) {
-          // Detach feeds
-          const feeds = await takeLatest(janus$.pipe(pluck('feeds')));
-          await Promise.all(feeds.map((feed) => feed.detach()));
-          nextApply(janus$, { feeds: [] });
+        // Remove any previously attached peers if previous room is not null
+        if (!isNil(room)) await cleanUpPeerFeeds();
 
-          // Detach publisher
-          const videoRoom = await takeLatest(janus$.pipe(pluck('videoRoom')));
-          if (videoRoom) await videoRoom.detach();
-        }
         // Assign new room
         setRoom(room);
 

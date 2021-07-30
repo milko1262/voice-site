@@ -8,6 +8,7 @@ import {
   setOutputDevice,
   requestInputVolume,
   setOutputVolume,
+  setInputVolume,
 } from 'observables/settings';
 import Select from 'components/select';
 import Slider from 'components/slider';
@@ -64,7 +65,7 @@ function SettingsModal() {
   const [inputDevices, setInputDevices] = useState(['Default']);
   const [outputDevices, setOutputDevices] = useState(['Default']);
   const [outputVolumePercentage, setOutputVolumePercentage] = useState(100);
-  const [inputVolume, setInputVolume] = useState(100);
+  const [inputVolume, setInputVolumePercentage] = useState(100);
 
   useEffect(() => {
     const outputVolumeSub = outputVolume$.subscribe((outputVolume) => {
@@ -72,7 +73,7 @@ function SettingsModal() {
     });
 
     const inputVolumeSub = inputVolume$.subscribe((volume) => {
-      setInputVolume(Math.round(volume * 100.0));
+      setInputVolumePercentage(Math.round(volume * 100.0));
     });
 
     async function fetchAudioDevices() {
@@ -123,7 +124,7 @@ function SettingsModal() {
               initial={outputVolumePercentage}
               min={0}
               max={100}
-              onChange={setOutputVolume}
+              onChange={(volume) => setOutputVolume(volume / 100.0)}
               onComplete={handleOutputVolumeChange}
             />
           </div>
@@ -134,7 +135,7 @@ function SettingsModal() {
               initial={inputVolume}
               min={0}
               max={100}
-              onChange={setInputVolume}
+              onChange={(volume) => setInputVolume(volume / 100.0)}
               onComplete={handleInputVolumeChange}
             />
           </div>

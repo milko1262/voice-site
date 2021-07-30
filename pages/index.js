@@ -63,7 +63,7 @@ function Home() {
 
     // Initialize input gain
     const inputGain = audioContext.createGain();
-    const thresholdNode = new InputThresholdNode(audioContext, 0, 30);
+    const thresholdNode = new InputThresholdNode(audioContext, 0, 60);
     inputGain.connect(thresholdNode.getNode());
     const speechNode = new SpeechNode(audioContext, -50);
     setSpeechNode(speechNode);
