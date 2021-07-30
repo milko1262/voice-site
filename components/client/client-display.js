@@ -51,26 +51,34 @@ function ClientDisplay({ client, closeSession }) {
   const analyzerRef = useRef();
   const audioRef = useRef();
   const { speechNode } = client;
-  const client$ = client.update.pipe(distinctUntilChanged());
 
   useEffect(() => {
-    const clientVolumeSub = client.volume
-      .pipe(distinctUntilChanged())
-      .subscribe(setUserVolume);
+    const client$ = client.update.pipe(distinctUntilChanged());
+
     const clientSub = client$.subscribe(
       ({ muted: isMuted, deafened: isDeafened }) => {
+        if (isMuted === muted && isDeafened === deafened) return;
         setMuted(isMuted);
         if (isMuted) setIsSpeaking(false);
-        else speechNode.setSpeaking(false);
+        else if (speechNode) speechNode.setSpeaking(false);
         setDeafened(isDeafened);
       }
     );
 
     return () => {
-      clientVolumeSub.unsubscribe();
       clientSub.unsubscribe();
     };
-  }, []);
+  }, [client]);
+
+  useEffect(() => {
+    const clientVolumeSub = client.volume
+      .pipe(distinctUntilChanged())
+      .subscribe(setUserVolume);
+
+    return () => {
+      clientVolumeSub.unsubscribe();
+    };
+  }, [speechNode]);
 
   // Handle stream change
   useEffect(() => {

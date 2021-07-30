@@ -13,7 +13,7 @@ import {
   requestMute,
   requestUserVolume,
   settings$,
-  setVolume,
+  setVolumeClient,
 } from 'observables/settings';
 import { useObservable } from 'rxjs-hooks';
 
@@ -63,7 +63,7 @@ function PeerInput({ client, setShowVolumeSlider, volume }) {
         min={0}
         max={200}
         thumb={false}
-        onChange={(newVolume) => setVolume(client.uuid, newVolume)}
+        onChange={(newVolume) => setVolumeClient(client, newVolume / 100.0)}
         onComplete={handlePeerVolumeChange}
       />
     </div>

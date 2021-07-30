@@ -15,7 +15,7 @@ const settings$ = new BehaviorSubject({
   wasMutedOffDeafend: false,
   inputVolume: 1,
   outputVolume: 1,
-  inputThreshold: 50,
+  inputThreshold: 0,
   inputDevice: 'Default',
   outputDevice: 'Default',
   volumes: {},
@@ -162,15 +162,18 @@ async function requestUserVolume(uuid, volume) {
   audio$
     .pipe(take(1), pluck('switchboardClient'))
     .subscribe((switchboardClient) => {
-      const newVolumes = clone(settings.volumes);
+      const newVolumes = clone(settings.volumes) || {};
       newVolumes[uuid] = volume;
       switchboardClient.requestConfigUpdate(`volumes`, newVolumes, 'SSET');
     });
 }
 
-async function setVolumeClient(client, volume, audioObj) {
-  if (isNil(client)) return;
-  const { volumes, audioContext } = audioObj || (await takeLatest(audio$));
+async function setVolumeClient(client, volume) {
+  if (isNil(client) || !client.userSpecificGainNode) return;
+  const activeUserUUID = await takeLatest(user$.pipe(pluck('uuid')));
+  if (activeUserUUID === client.uuid) return;
+  const { audioContext } = await takeLatest(audio$);
+  const { volumes } = await takeLatest(settings$);
   client.volume.next(volume * 100.0);
   console.log(`Set volume: ${volume}`, client);
   client.userSpecificGainNode.gain.setValueAtTime(
@@ -187,11 +190,10 @@ async function setVolume(uuid, volume) {
 
 async function setUserVolumes(newVolumes) {
   const { volumes } = await takeLatest(settings$);
-  const audio = await takeLatest(audio$);
   const entries = Object.entries(newVolumes);
   entries.forEach(([uuid, volume]) => {
     if (volume === volumes[uuid]) return;
-    setVolume(uuid, volume, audio);
+    setVolume(uuid, volume);
   });
 }
 
