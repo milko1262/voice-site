@@ -185,8 +185,20 @@ function handleMessage(event) {
               token = defaultToken,
               room = defaultRoom,
             } = message;
+
             console.info('Initializing user client');
             initializeUserClient(uuid, token, room);
+
+            if (isNil(room)) return;
+
+            janus$.pipe(take(1), pluck('client')).subscribe(async (client) => {
+              // Remove any previously attached peers if previous room is not null
+              await cleanUpPeerFeeds();
+
+              // Connect client to new room
+              setStatus('Joining voice room...');
+              client.connect();
+            });
           }
         );
       break;
