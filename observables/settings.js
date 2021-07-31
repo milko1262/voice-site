@@ -139,9 +139,12 @@ function setOutputDevice(outputDevice) {
 }
 
 function setInputSensitivity(inputThreshold) {
-  audio$.pipe(take(1)).subscribe(({ thresholdNode }) => {
-    thresholdNode.setThreshold(toDecibel(inputThreshold));
-  });
+  audio$
+    .pipe(filter(({ thresholdNode }) => !!thresholdNode))
+    .subscribe(({ thresholdNode }) => {
+      thresholdNode.parameters.get('threshold').value =
+        toDecibel(inputThreshold);
+    });
   applySetting({ inputThreshold });
 }
 

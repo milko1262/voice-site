@@ -18,10 +18,8 @@ import { isNil } from 'ramda';
 import { useEffect, useState } from 'react';
 import { useObservable } from 'rxjs-hooks';
 import { pluck, take } from 'rxjs/operators';
-import { createAudioContext } from 'util/audio';
-import InputThresholdNode from 'util/nodes/input-threshold-node';
+import { createAudioContext, createSpeechNode } from 'util/audio';
 import createJanusClient from 'util/janus/client';
-import SpeechNode from 'util/nodes/speech-node';
 import takeLatest from 'util/observable/take-latest';
 import createSwitchboardClient from 'util/switchboard/switchboard-client';
 import StatusModal from 'components/status-modal';
@@ -63,51 +61,63 @@ function Home() {
 
     // Initialize input gain
     const inputGain = audioContext.createGain();
-    const thresholdNode = new InputThresholdNode(audioContext, 0, 60);
-    inputGain.connect(thresholdNode.getNode());
-    const speechNode = new SpeechNode(audioContext, -50);
-    setSpeechNode(speechNode);
-    inputGain.gain.value = 1;
-    setInputGainNode(inputGain);
-    setThresholdNode(thresholdNode);
 
-    // Resume audio context within user intereaction on the page
-    window.addEventListener('click', handleClickResume);
+    async function connectNodes() {
+      await audioContext.audioWorklet.addModule(
+        'worklets/input-threshold-node.js'
+      );
+      await audioContext.audioWorklet.addModule('worklets/speech-node.js');
+      const thresholdNode = new AudioWorkletNode(
+        audioContext,
+        'input-threshold-processor'
+      );
 
-    const gainNode = audioContext.createGain();
-    gainNode.gain.value = 1.0;
-    gainNode.connect(audioContext.destination);
-    setOutputGainNode(gainNode);
+      const speechNode = createSpeechNode(audioContext);
+      setSpeechNode(speechNode);
+      setInputGainNode(inputGain);
+      setThresholdNode(thresholdNode);
 
-    // Connect to switchboard
-    console.info('Connecting to switchboard client');
-    const switchboardClient = createSwitchboardClient();
-    setSwitchboardClient(switchboardClient);
+      // Resume audio context within user intereaction on the page
+      window.addEventListener('click', handleClickResume);
 
-    // Connect to janus
-    userToken$.pipe(take(1)).subscribe(async (token) => {
-      if (!token) {
-        console.info('No token provided. Skipping connection step.');
-        return;
-      }
+      const gainNode = audioContext.createGain();
+      gainNode.connect(audioContext.destination);
+      setOutputGainNode(gainNode);
 
-      if (janusClient && janusClient.isConnected()) {
-        console.info('Disconnecting from janus');
-        await janusClient.disconnect();
-      }
+      // Connect to switchboard
+      console.info('Connecting to switchboard client');
+      const switchboardClient = createSwitchboardClient();
+      setSwitchboardClient(switchboardClient);
 
-      console.info('Creating janus client');
-      const client = createJanusClient(token);
+      // Connect to janus
+      userToken$.pipe(take(1)).subscribe(async (token) => {
+        if (!token) {
+          console.info('No token provided. Skipping connection step.');
+          return;
+        }
 
-      console.info('Connecting to janus');
-      setStatus('Waiting to join room...');
-      await client.initialize();
-      console.info('Janus client initialized. Waiting for room assignment...');
+        if (janusClient && janusClient.isConnected()) {
+          console.info('Disconnecting from janus');
+          await janusClient.disconnect();
+        }
 
-      // Initialize clients
-      setClient(client);
-      setJanusClient(client);
-    });
+        console.info('Creating janus client');
+        const client = createJanusClient(token);
+
+        console.info('Connecting to janus');
+        setStatus('Waiting to join room...');
+        await client.initialize();
+        console.info(
+          'Janus client initialized. Waiting for room assignment...'
+        );
+
+        // Initialize clients
+        setClient(client);
+        setJanusClient(client);
+      });
+    }
+
+    connectNodes();
 
     return () => {
       window.removeEventListener('click', handleClickResume);
