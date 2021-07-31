@@ -8,14 +8,12 @@ class SpeechNode extends AudioWorkletProcessor {
       const data = event.data;
       switch (data.type) {
         case 'speaking':
-          setSpeaking(data.speaking);
+          this.setSpeaking(data.speaking);
           break;
         case 'callback':
           this.on(data.callbackType, data.id);
           break;
       }
-      // Handling data from the node.
-      console.log(event.data);
     };
   }
 
