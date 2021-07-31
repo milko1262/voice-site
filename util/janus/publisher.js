@@ -50,9 +50,11 @@ async function getStreamWithGainNode() {
     );
   const source = audioContext.createMediaStreamSource(stream);
   const destination = audioContext.createMediaStreamDestination();
-  source.connect(inputGainNode);
-  thresholdNode.getNode().connect(speechNode.getNode());
-  speechNode.getNode().connect(destination);
+  source
+    .connect(inputGainNode)
+    .connect(thresholdNode)
+    .connect(speechNode)
+    .connect(destination);
   return destination.stream;
 }
 
