@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getActiveClient } from 'observables/clients';
 
 function isEscapeKey(event) {
   return event.keyCode === 27;
@@ -21,27 +22,35 @@ const ReportModal = ({ closeModal }) => {
     const data = new FormData(event.target);
     const content = data.get('content');
 
-    if (content) {
-      await fetch('https://vapi.veltpvp.com/api/report', {
-        method: 'POST',
-        data: JSON.stringify({
-          report: content,
-        }),
-      })
-        .then((res) => res.json())
-        .then(() => {
-          document.getElementById('reportForm').reset();
-          setReportStatus('success');
-
-          setTimeout(() => {
-            setReportStatus(null);
-          }, 3000);
+    getActiveClient().subscribe(async (activeClient) => {
+      if (content) {
+        await fetch('https://vapi.veltpvp.com/api/report', {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          data: JSON.stringify({
+            report: content,
+            uuid: activeClient ? activeClient.uuid : null,
+            date: new Date().toDateString(),
+          }),
         })
-        .catch((e) => {
-          setReportStatus('error');
-          console.log(e);
-        });
-    }
+          .then((res) => res.json())
+          .then(() => {
+            document.getElementById('reportForm').reset();
+            setReportStatus('success');
+
+            setTimeout(() => {
+              setReportStatus(null);
+            }, 3000);
+          })
+          .catch((e) => {
+            setReportStatus('error');
+            console.log(e);
+          });
+      }
+    });
   }
 
   return (
