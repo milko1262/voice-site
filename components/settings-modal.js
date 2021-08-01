@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { pick, pluck, propOr, prop } from 'ramda';
-import { distinct, map, distinctUntilChanged } from 'rxjs/operators';
+import { pluck as rPluck, propOr, pick } from 'ramda';
+import { pluck, distinct, map, distinctUntilChanged } from 'rxjs/operators';
 import {
   settings$,
   setInputDevice,
@@ -31,12 +31,12 @@ const findMediaDevicesByKind = async (kind) => {
 
 async function findInputDevices() {
   const inputDevices = await findMediaDevicesByKind('audioinput');
-  return pluck('label', inputDevices);
+  return rPluck('label', inputDevices);
 }
 
 async function findOutputDevices() {
   const outputDevices = await findMediaDevicesByKind('audiooutput');
-  return pluck('label', outputDevices);
+  return rPluck('label', outputDevices);
 }
 
 function Divider() {
@@ -51,46 +51,43 @@ const devicesPipe$ = settings$.pipe(
 );
 
 const outputVolume$ = settings$.pipe(
-  map(prop('outputVolume')),
-  distinctUntilChanged()
+  pluck('outputVolume'),
+  distinctUntilChanged(),
+  map((outputVolume) => Math.round(outputVolume * 100))
 );
 
 const inputVolume$ = settings$.pipe(
-  map(prop('inputVolume')),
-  distinctUntilChanged()
+  pluck('inputVolume'),
+  distinctUntilChanged(),
+  map((inputVolume) => Math.round(inputVolume * 100))
 );
 
 function SettingsModal() {
+  const [deviceList, setDeviceList] = useState({
+    input: ['Default'],
+    output: ['Default'],
+  });
   const devices = useObservable(() => devicesPipe$);
-  const [inputDevices, setInputDevices] = useState(['Default']);
-  const [outputDevices, setOutputDevices] = useState(['Default']);
-  const [outputVolumePercentage, setOutputVolumePercentage] = useState(100);
-  const [inputVolume, setInputVolumePercentage] = useState(100);
+  const outputVolumePercentage = useObservable(() => outputVolume$, 100);
+  const inputVolumePercentage = useObservable(() => inputVolume$, 100);
 
   useEffect(() => {
-    const outputVolumeSub = outputVolume$.subscribe((outputVolume) => {
-      setOutputVolumePercentage(Math.round(outputVolume * 100.0));
-    });
-
-    const inputVolumeSub = inputVolume$.subscribe((volume) => {
-      setInputVolumePercentage(Math.round(volume * 100.0));
-    });
+    let mounted = true;
 
     async function fetchAudioDevices() {
       const foundInputs = await findInputDevices();
       const foundOutputs = await findOutputDevices();
-      setInputDevices((previousInputs) => [...previousInputs, ...foundInputs]);
-      setOutputDevices((previousOutputs) => [
-        ...previousOutputs,
-        ...foundOutputs,
-      ]);
+      if (mounted) {
+        setDeviceList((previousList) => ({
+          input: [...previousList.input, ...foundInputs],
+          output: [...previousList.output, ...foundOutputs],
+        }));
+      }
     }
 
     fetchAudioDevices();
-
     return () => {
-      outputVolumeSub.unsubscribe();
-      inputVolumeSub.unsubscribe();
+      mounted = false;
     };
   }, []);
 
@@ -132,7 +129,7 @@ function SettingsModal() {
             <span>Input Volume</span>
             <Slider
               className="mt-2"
-              initial={inputVolume}
+              initial={inputVolumePercentage}
               min={0}
               max={100}
               onChange={(volume) => setInputVolume(volume / 100.0)}
@@ -143,8 +140,8 @@ function SettingsModal() {
             <span>Output Device</span>
             <Select
               className="mt-2"
-              selected={propOr(outputDevices[0], 'outputDevice', devices)}
-              values={outputDevices}
+              selected={propOr(deviceList.output[0], 'outputDevice', devices)}
+              values={deviceList.output}
               onSelect={handleOutputSelect}
             />
           </div>
@@ -152,8 +149,8 @@ function SettingsModal() {
             <span>Input Device</span>
             <Select
               className="mt-2"
-              selected={propOr(inputDevices[0], 'inputDevice', devices)}
-              values={inputDevices}
+              selected={propOr(deviceList.input[0], 'inputDevice', devices)}
+              values={deviceList.input}
               onSelect={handleInputSelect}
             />
           </div>
