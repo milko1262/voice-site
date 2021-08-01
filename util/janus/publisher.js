@@ -8,7 +8,6 @@ import {
   setStream,
   setVideoRoom,
 } from 'observables/janus';
-import { user$ } from 'observables/user';
 import { settings$ } from 'observables/settings';
 import { map, pluck, take } from 'rxjs/operators';
 import { isNil, props } from 'ramda';
@@ -103,18 +102,16 @@ async function publishOwnFeed(videoRoom, useAudio) {
   });
 }
 
-function joinAsPublisher(videoRoom) {
-  setStatus('Joining voice room...');
-  user$.pipe(take(1)).subscribe(({ room, uuid: display, token }) => {
-    const register = {
-      request: 'join',
-      ptype: 'publisher',
-      room,
-      display,
-      token,
-    };
-    videoRoom.send({ message: register });
-  });
+async function joinAsPublisher(room, display, token) {
+  const { videoRoom } = await takeLatest(janus$);
+  const register = {
+    request: 'join',
+    ptype: 'publisher',
+    room,
+    display,
+    token,
+  };
+  videoRoom.send({ message: register });
 }
 
 function attachToPublishers(publishers) {
@@ -124,25 +121,22 @@ function attachToPublishers(publishers) {
   });
 }
 
-function handleRemoteJsep(msg, jsep) {
-  janus$.pipe(take(1)).subscribe(({ videoRoom, stream }) => {
-    videoRoom.handleRemoteJsep({ jsep });
+async function handleRemoteJsep(msg, jsep) {
+  const { videoRoom, stream } = await takeLatest(janus$);
+  videoRoom.handleRemoteJsep({ jsep });
 
-    // Check if any of the media we wanted to publish has
-    // been rejected (e.g., wrong or unsupported codec)
-    const audio = msg.audio_codec;
-    if (
-      stream &&
-      stream.getAudioTracks() &&
-      stream.getAudioTracks().length > 0 &&
-      !audio
-    ) {
-      // Audio has been rejected
-      Janus.warning(
-        "Our audio stream has been rejected, viewers won't hear us"
-      );
-    }
-  });
+  // Check if any of the media we wanted to publish has
+  // been rejected (e.g., wrong or unsupported codec)
+  const audio = msg.audio_codec;
+  if (
+    stream &&
+    stream.getAudioTracks() &&
+    stream.getAudioTracks().length > 0 &&
+    !audio
+  ) {
+    // Audio has been rejected
+    Janus.warning("Our audio stream has been rejected, viewers won't hear us");
+  }
 }
 
 function onAttach(pluginHandle) {
@@ -152,7 +146,6 @@ function onAttach(pluginHandle) {
   );
   Janus.log('  -- This is a publisher/manager');
   setVideoRoom(videoRoom);
-  joinAsPublisher(videoRoom);
 }
 
 function onAttachError(error) {
@@ -177,19 +170,22 @@ function onWebrtcState(on) {
   );
 }
 
-function onJoin(msg) {
+async function onJoin(msg) {
+  // Assign id and private id
   setId(msg.id);
   setPrivateId(msg.private_id);
   Janus.log(`Successfully joined room ${msg.room} with ID ${msg.id}`);
-  janus$.pipe(take(1), pluck('videoRoom')).subscribe(async (videoRoom) => {
-    // Publish client feed
-    await publishOwnFeed(videoRoom, true);
 
-    // Create configuration data channel
-    const configChannel = createConfigChannel();
-    configChannel.initialize(videoRoom);
-    setDataChannel(configChannel);
-  });
+  // Retrieve video room plugin
+  const { videoRoom } = await takeLatest(janus$);
+
+  // Publish client feed
+  await publishOwnFeed(videoRoom, true);
+
+  // Create configuration data channel
+  const configChannel = createConfigChannel();
+  configChannel.initialize(videoRoom);
+  setDataChannel(configChannel);
 
   // Listen to existing feeds
   if (msg.publishers) {
@@ -248,11 +244,11 @@ function onDestroyed() {
   Janus.warn('The room has been destroyed!');
 }
 
-function onMessage(msg, jsep) {
+async function onMessage(msg, jsep) {
   Janus.debug(' ::: Got a message (publisher) :::', msg);
   if (jsep) {
     Janus.debug('Handling SDP as well...', jsep);
-    handleRemoteJsep(msg, jsep);
+    await handleRemoteJsep(msg, jsep);
   }
 
   const event = msg.videoroom;
@@ -285,26 +281,42 @@ function onCleanUp() {
   setStream(null);
 }
 
-export default function publishFeed(janus) {
-  // Attach to videoroom plugin
-  console.info('Connected to Janus socket. Attaching plugin...');
-  janus.attach({
-    plugin: 'janus.plugin.videoroom',
-    success: onAttach,
-    error: onAttachError,
-    consentDialog: onConsentDialog,
-    iceState: onIceState,
-    mediaState: onMediaState,
-    webrtcState: onWebrtcState,
-    ondataopen: (label, protocol) => {
-      console.info(`Opened channel ${label} using protocol ${protocol}`);
-    },
-    ondata: (data, label) => {
-      console.info(`Got data from channel ${label}`);
-      console.info('Data:', data);
-    },
-    onmessage: onMessage,
-    onlocalstream: onLocalStream,
-    oncleanup: onCleanUp,
-  });
+function JanusPublisher(janus) {
+  this.attach = () => {
+    console.info('Connected to Janus socket. Attaching plugin...');
+    return new Promise((resolve, reject) => {
+      janus.attach({
+        plugin: 'janus.plugin.videoroom',
+        success: (plugin) => {
+          onAttach(plugin);
+          resolve();
+        },
+        error: (error) => {
+          onAttachError(error);
+          reject(error);
+        },
+        consentDialog: onConsentDialog,
+        iceState: onIceState,
+        mediaState: onMediaState,
+        webrtcState: onWebrtcState,
+        ondataopen: (label, protocol) => {
+          console.info(`Opened channel ${label} using protocol ${protocol}`);
+        },
+        ondata: (data, label) => {
+          console.info(`Got data from channel ${label}`);
+          console.info('Data:', data);
+        },
+        onmessage: onMessage,
+        onlocalstream: onLocalStream,
+        oncleanup: onCleanUp,
+      });
+    });
+  };
+
+  this.joinAndPublish = async (room, display, token) => {
+    setStatus('Joining voice room...');
+    await joinAsPublisher(room, display, token);
+  };
 }
+
+export default JanusPublisher;

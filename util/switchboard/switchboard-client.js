@@ -19,7 +19,7 @@ import nextApply from 'util/observable/next-apply';
 import { map, pluck, take } from 'rxjs/operators';
 import { setRoom, setUsername, user$ } from 'observables/user';
 import { forkJoin } from 'rxjs';
-import { janus$, setError, setStatus } from 'observables/janus';
+import { janus$, setError } from 'observables/janus';
 import { nodes$, updateNode } from 'observables/nodes';
 import takeLatest from 'util/observable/take-latest';
 import {
@@ -163,7 +163,7 @@ async function cleanUpPeerFeeds() {
   if (videoRoom) await videoRoom.detach();
 }
 
-function handleMessage(event) {
+async function handleMessage(event) {
   let message = event.data;
 
   try {
@@ -176,31 +176,35 @@ function handleMessage(event) {
 
   switch (message.cmd) {
     case 'info': {
-      user$
-        .pipe(take(1))
-        .subscribe(
-          ({ uuid: defaultUUID, token: defaultToken, room: defaultRoom }) => {
-            const {
-              player: uuid = defaultUUID,
-              token = defaultToken,
-              room = defaultRoom,
-            } = message;
+      const {
+        uuid: defaultUUID,
+        token: defaultToken,
+        room: defaultRoom,
+      } = await takeLatest(user$);
+      const {
+        player: uuid = defaultUUID,
+        token = defaultToken,
+        room = defaultRoom,
+      } = message;
 
-            console.info('Initializing user client');
-            initializeUserClient(uuid, token, room);
+      console.info('Initializing user client');
+      initializeUserClient(uuid, token, room);
 
-            if (isNil(room)) return;
+      // Join previous room if present
+      if (isNil(room)) return;
 
-            janus$.pipe(take(1), pluck('client')).subscribe(async (client) => {
-              // Remove any previously attached peers if previous room is not null
-              await cleanUpPeerFeeds();
+      console.info('Joining previously connected room:', room);
+      const { client } = await takeLatest(janus$);
 
-              // Connect client to new room
-              setStatus('Joining voice room...');
-              client.connect();
-            });
-          }
-        );
+      // Remove any previously attached peers
+      await cleanUpPeerFeeds();
+
+      // Disconnect from old client
+      if (client.isConnected()) await client.disconnect();
+
+      // Connect client to new room
+      await client.connect();
+      await client.getPublisher().joinAndPublish(room, uuid, token);
       break;
     }
     case 'updatePositions': {
@@ -249,19 +253,25 @@ function handleMessage(event) {
       break;
     }
     case 'joinRoom': {
+      console.info('Message to join room:', message.room);
       const { room } = message;
-      console.info('Message to join room:', room);
-      janus$.pipe(take(1), pluck('client')).subscribe(async (client) => {
-        // Remove any previously attached peers if previous room is not null
-        if (!isNil(room)) await cleanUpPeerFeeds();
+      const { client } = await takeLatest(janus$);
+      const { uuid, token } = await takeLatest(user$);
 
-        // Assign new room
-        setRoom(room);
+      // Remove any previously attached peers
+      await cleanUpPeerFeeds();
 
-        // Connect client to new room
-        setStatus('Joining voice room...');
-        client.connect();
-      });
+      // Disconnect from old client
+      if (client.isConnected()) await client.disconnect();
+
+      // Assign new room
+      setRoom(room);
+
+      // Connect client to new room
+      if (!isNil(room)) {
+        await client.connect();
+        await client.getPublisher().joinAndPublish(room, uuid, token);
+      }
       break;
     }
     case 'updateConfig': {

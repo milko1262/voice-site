@@ -17,7 +17,7 @@ import { user$ } from 'observables/user';
 import { isNil } from 'ramda';
 import { useEffect, useState } from 'react';
 import { useObservable } from 'rxjs-hooks';
-import { pluck, take } from 'rxjs/operators';
+import { pluck } from 'rxjs/operators';
 import { createAudioContext, createSpeechNode } from 'util/audio';
 import createJanusClient from 'util/janus/client';
 import takeLatest from 'util/observable/take-latest';
@@ -32,7 +32,7 @@ const janusError$ = janus$.pipe(pluck('error'));
 
 function Home() {
   const [janusClient, setJanusClient] = useState(null);
-  const status = useObservable(() => janusStatus$, 'Initializing client...');
+  const status = useObservable(() => janusStatus$, 'Starting client...');
   const error = useObservable(() => janusError$);
 
   // Disconnects the janus client
@@ -80,41 +80,42 @@ function Home() {
       // Resume audio context within user intereaction on the page
       window.addEventListener('click', handleClickResume);
 
+      // Create output gain node
       const gainNode = audioContext.createGain();
       gainNode.connect(audioContext.destination);
       setOutputGainNode(gainNode);
+
+      // Retrieve user token to connect to janus
+      const token = await takeLatest(userToken$);
+
+      // SKip connecting if token is null
+      if (!token) {
+        console.info('No token provided. Skipping connection step.');
+        return;
+      }
+
+      // Disconnect from janus if already connected
+      if (janusClient && janusClient.isConnected()) {
+        console.info('Disconnecting from janus');
+        await janusClient.disconnect();
+      }
+
+      // Connect to janus client
+      console.info('Creating janus client');
+      const client = createJanusClient(token);
+      console.info('Initializing janus client');
+      setStatus('Starting client...');
+      await client.initialize();
+      console.info('Janus client initialized. Waiting for room assignment...');
+
+      // Assign clients
+      setClient(client);
+      setJanusClient(client);
 
       // Connect to switchboard
       console.info('Connecting to switchboard client');
       const switchboardClient = createSwitchboardClient();
       setSwitchboardClient(switchboardClient);
-
-      // Connect to janus
-      userToken$.pipe(take(1)).subscribe(async (token) => {
-        if (!token) {
-          console.info('No token provided. Skipping connection step.');
-          return;
-        }
-
-        if (janusClient && janusClient.isConnected()) {
-          console.info('Disconnecting from janus');
-          await janusClient.disconnect();
-        }
-
-        console.info('Creating janus client');
-        const client = createJanusClient(token);
-
-        console.info('Connecting to janus');
-        setStatus('Waiting to join room...');
-        await client.initialize();
-        console.info(
-          'Janus client initialized. Waiting for room assignment...'
-        );
-
-        // Initialize clients
-        setClient(client);
-        setJanusClient(client);
-      });
     }
 
     connectNodes();

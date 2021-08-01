@@ -1,12 +1,13 @@
 import { setStatus } from 'observables/janus';
 import Janus from './janus';
-import publishFeed from './publisher';
+import JanusPublisher from './publisher';
 
 export default function createJanusClient(token) {
   let janus;
+  let publisher;
 
-  async function initialize() {
-    setStatus('Initializing client...');
+  function initialize() {
+    setStatus('Starting client...');
     return new Promise((resolve) =>
       Janus.init({
         debug: true,
@@ -16,33 +17,54 @@ export default function createJanusClient(token) {
     );
   }
 
-  async function connect() {
-    setStatus('Connecting...');
-    janus = new Janus({
-      token,
-      server: 'wss://vapi.veltpvp.com/janus',
-      iceServers: [
-        {
-          urls: 'stun:stun.veltpvp.com:19302',
+  function connect() {
+    return new Promise((resolve, reject) => {
+      setStatus('Connecting client...');
+      janus = new Janus({
+        token,
+        server: 'wss://vapi.veltpvp.com/janus',
+        iceServers: [
+          {
+            urls: 'stun:stun.veltpvp.com:19302',
+          },
+        ],
+        success: async () => {
+          setStatus('Waiting to join room...');
+          publisher = new JanusPublisher(janus);
+          await publisher.attach();
+          resolve();
         },
-      ],
-      success: () => publishFeed(janus),
-      error: () => Janus.error('Failed to connect to janus'),
-      destroyed: () => Janus.error('Janus client was destroyed'),
+        error: () => {
+          Janus.error('Failed to connect to janus');
+          reject();
+        },
+        destroyed: () => Janus.error('Janus client was destroyed'),
+      });
     });
   }
 
   function disconnect() {
-    return janus.hangup();
+    return janus.destroy();
   }
 
   function isConnected() {
-    return janus.destroy();
+    return janus && janus.isConnected();
+  }
+
+  function getPublisher() {
+    return publisher;
   }
 
   function getClient() {
     return janus;
   }
 
-  return { initialize, connect, disconnect, isConnected, getClient };
+  return {
+    initialize,
+    connect,
+    disconnect,
+    isConnected,
+    getPublisher,
+    getClient,
+  };
 }
