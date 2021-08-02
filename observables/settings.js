@@ -1,5 +1,5 @@
 import { clone, isNil } from 'ramda';
-import { filter, pluck, take, takeWhile } from 'rxjs/operators';
+import { filter, pluck, take } from 'rxjs/operators';
 import nextApply from 'util/observable/next-apply';
 import takeLatest from 'util/observable/take-latest';
 import { audio$ } from './audio';
@@ -35,8 +35,9 @@ function requestMute(muted) {
   });
 }
 
-function toDecibel(percentage) {
-  return -100 + (percentage / 100) * 100;
+async function updateSelfClient(settings) {
+  const { uuid } = await takeLatest(user$);
+  updateClient(uuid, settings);
 }
 
 function mute(muted) {
@@ -108,7 +109,11 @@ function requestInputVolume(volume) {
 
 function setInputVolume(volume) {
   audio$.pipe(take(1)).subscribe(({ inputGainNode, audioContext }) => {
-    inputGainNode.gain.setValueAtTime(volume, audioContext.currentTime);
+    const parsedVolume = parseFloat(volume);
+    if (Number.isFinite(parsedVolume)) {
+      console.info('Set input node:', parsedVolume);
+      inputGainNode.gain.setValueAtTime(parsedVolume, audioContext.currentTime);
+    }
   });
   applySetting({ inputVolume: volume });
 }
@@ -124,8 +129,14 @@ function requestOutputVolume(volume) {
 
 function setOutputVolume(volume) {
   audio$.pipe(take(1)).subscribe(({ audioContext, outputGainNode }) => {
-    console.info('Set output node:', volume);
-    outputGainNode.gain.setValueAtTime(volume, audioContext.currentTime);
+    const parsedVolume = parseFloat(volume);
+    if (Number.isFinite(parsedVolume)) {
+      console.info('Set output node:', parsedVolume);
+      outputGainNode.gain.setValueAtTime(
+        parsedVolume,
+        audioContext.currentTime
+      );
+    }
   });
   applySetting({ outputVolume: volume });
 }
@@ -138,19 +149,21 @@ function setOutputDevice(outputDevice) {
   applySetting({ outputDevice });
 }
 
+function toDecibel(percentage) {
+  return -100 + (percentage / 100) * 100;
+}
+
 function setInputSensitivity(inputThreshold) {
   audio$
     .pipe(filter(({ thresholdNode }) => !!thresholdNode))
     .subscribe(({ thresholdNode }) => {
-      thresholdNode.parameters.get('threshold').value =
-        toDecibel(inputThreshold);
+      const newTreshold = parseFloat(toDecibel(inputThreshold));
+      if (Number.isFinite(newTreshold)) {
+        // eslint-disable-next-line no-param-reassign
+        thresholdNode.parameters.get('threshold').value = newTreshold;
+      }
     });
   applySetting({ inputThreshold });
-}
-
-async function updateSelfClient(settings) {
-  const { uuid } = await takeLatest(user$);
-  updateClient(uuid, settings);
 }
 
 function requestInputSensitivty(inputThreshold) {

@@ -1,11 +1,11 @@
 class SpeechNode extends AudioWorkletProcessor {
-  constructor() {
-    super();
+  constructor(context) {
+    super(context, 'speech-node');
     this.callbacks = {};
     this.isSpeaking = false;
 
     this.port.onmessage = (event) => {
-      const data = event.data;
+      const { data } = event;
       switch (data.type) {
         case 'speaking':
           this.setSpeaking(data.speaking);
@@ -13,12 +13,14 @@ class SpeechNode extends AudioWorkletProcessor {
         case 'callback':
           this.on(data.callbackType, data.id);
           break;
+        default:
+          break;
       }
     };
   }
 
   setSpeaking(speaking) {
-    isSpeaking = speaking;
+    this.isSpeaking = speaking;
   }
 
   on(type, id) {
@@ -31,7 +33,7 @@ class SpeechNode extends AudioWorkletProcessor {
   }
 
   call(type) {
-    let arr = this.callbacks[type] || [];
+    const arr = this.callbacks[type] || [];
     this.port.postMessage({
       type: 'callbacks',
       callbackType: type,
@@ -43,30 +45,32 @@ class SpeechNode extends AudioWorkletProcessor {
     const threshold = -50;
     const input = inputs[0];
     const output = outputs[0];
-    for (let channel = 0; channel < input.length; channel++) {
+
+    for (let channel = 0; channel < input.length; channel += 1) {
       const inputChannel = input[channel];
       const outputChannel = output[channel];
 
       let total = 0;
-      for (let i = 0; i < inputChannel.length; i++) {
+      for (let i = 0; i < inputChannel.length; i += 1) {
         const val = inputChannel[i];
         total += Math.abs(val);
         outputChannel[i] = val;
       }
 
+      // Root mean square calculation (RMS)
       const rms = Math.sqrt(total / inputChannel.length);
+
+      // Calculate decibels (dB)
       const decibels = 20 * (Math.log(rms) / Math.log(10));
       if (decibels < threshold) {
-        if (this.isSpeaking) {
-          this.call('speech_end');
-        }
+        if (this.isSpeaking) this.call('speech_end');
         this.isSpeaking = false;
-        continue;
+      } else if (!this.isSpeaking) {
+        this.isSpeaking = true;
+        this.call('speech_start');
       }
-      if (this.isSpeaking) continue;
-      this.isSpeaking = true;
-      this.call('speech_start');
     }
+
     return true;
   }
 }

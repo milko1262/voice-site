@@ -1,3 +1,5 @@
+import short from 'short-uuid';
+
 function enumerateMediaDevices() {
   return navigator.mediaDevices.enumerateDevices();
 }
@@ -11,48 +13,31 @@ function getMediaStream(constraints) {
   return navigator.mediaDevices.getUserMedia(constraints);
 }
 
-function generateId() {
-  let s4 = () => {
-    return Math.floor((1 + Math.random()) * 0x10000)
-      .toString(16)
-      .substring(1);
-  };
-  //return id of format 'aaaaaaaa'-'aaaa'-'aaaa'-'aaaa'-'aaaaaaaaaaaa'
-  return (
-    s4() +
-    s4() +
-    '-' +
-    s4() +
-    '-' +
-    s4() +
-    '-' +
-    s4() +
-    '-' +
-    s4() +
-    s4() +
-    s4()
-  );
-}
-
 function createSpeechNode(audioContext) {
   const speechNode = new AudioWorkletNode(audioContext, 'speech-processor');
   const callbacks = {};
+
   speechNode.port.onmessage = (event) => {
-    const data = event.data;
+    const { data } = event;
     switch (data.type) {
       case 'callbacks':
         data.callbacks.forEach((id) => callbacks[id]());
         break;
+      default:
+        break;
     }
   };
+
   speechNode.on = (type, callback) => {
-    const id = generateId();
+    const id = short.uuid();
     callbacks[id] = callback;
     speechNode.port.postMessage({ callbackType: type, type: 'callback', id });
   };
+
   speechNode.setSpeaking = (value) => {
     speechNode.port.postMessage({ type: 'speaking', speaking: value });
   };
+
   return speechNode;
 }
 

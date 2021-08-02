@@ -224,16 +224,20 @@ export default function attachToRemoteFeed(id, video) {
 
       function onData(event, label) {
         if (isNil(event) || isEmpty(event)) return;
-        var data;
+        let data;
+
         try {
           data = JSON.parse(event);
         } catch (err) {
           return;
         }
+
         Janus.log(`Got data from feed ${id}:`, data, label);
         switch (data.type) {
           case 'clientConfigUpdate':
             updateClient(data.uuid, data.client);
+            break;
+          default:
             break;
         }
       }
@@ -248,7 +252,6 @@ export default function attachToRemoteFeed(id, video) {
         ondata: onData,
         onremotestream: onRemoteStream,
         oncleanup: onCleanUp,
-        ondata: onData,
         ondataopen: onData,
       });
     }
