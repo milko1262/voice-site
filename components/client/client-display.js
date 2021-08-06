@@ -131,8 +131,9 @@ function ClientDisplay({ client, closeSession }) {
           if (!firstDevice || !firstDevice.deviceId) return;
           device = firstDevice;
         }
-
-        if (isNil(audioRef.current)) return;
+        if (isNil(audioRef.current)) {
+          return;
+        }
         await audioRef.current.setSinkId(device.deviceId);
       }
     );
@@ -160,11 +161,11 @@ function ClientDisplay({ client, closeSession }) {
     <div
       ref={containerRef}
       className={clsx(
-        'mt-2 z-10 p-2 justify-between items-center rounded-lg shadow-sm bg-primary-200',
+        'mt-3 z-10 p-2 justify-between items-center rounded-lg shadow-sm bg-primary-200',
         'sm:m-0',
         'lg:px-4',
         {
-          'fixed left-12 bottom-8 w-96': isUser,
+          'fixed left-12 bottom-8 w-96 z-10': isUser,
           'ring-2 ring-green-700':
             (isUser && !muted && isSpeaking) || (!isUser && isSpeaking),
         }

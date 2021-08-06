@@ -1,7 +1,9 @@
-import { partition } from 'ramda';
+import { isNil, partition } from 'ramda';
 import { map, pluck, take } from 'rxjs/operators';
 import { appendIfNotPresent } from 'util/array';
+import { getStreamWithGainNode } from 'util/janus/publisher';
 import nextApply from 'util/observable/next-apply';
+import takeLatest from 'util/observable/take-latest';
 
 const { BehaviorSubject } = require('rxjs');
 
@@ -18,6 +20,17 @@ const janus$ = new BehaviorSubject({
   error: null,
 });
 const applyJanus = nextApply(janus$);
+
+function stopAllTracks(stream) {
+  stream.getAudioTracks().forEach((track) => {
+    stream.removeTrack(track);
+    track.stop();
+  });
+  stream.getVideoTracks().forEach((track) => {
+    stream.removeTrack(track);
+    track.stop();
+  });
+}
 
 function setClient(client) {
   applyJanus({ client });
@@ -89,5 +102,6 @@ export {
   addFeed,
   removeFeed,
   findFeedById,
+  stopAllTracks,
   setDataChannel,
 };

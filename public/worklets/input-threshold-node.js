@@ -33,11 +33,15 @@ class InputThresholdNode extends AudioWorkletProcessor {
       }
 
       // Root mean square calculation (RMS)
-      const rms = Math.sqrt(total / input.length);
+      const rms = Math.sqrt(total / inputChannel.length);
 
       // Calculate decibels (dB)
       const decibels = 20 * (Math.log(rms) / Math.log(10));
-      if (decibels < parameters.threshold || rms * 100 >= parameters.max) {
+      this.port.postMessage({ type: 'db', decibels });
+      if (
+        decibels < parameters.threshold[0] ||
+        rms * 100 >= parameters.max[0]
+      ) {
         for (let i = 0; i < outputChannel.length; i += 1) {
           outputChannel[i] = 0;
         }

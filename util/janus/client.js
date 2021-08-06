@@ -1,6 +1,6 @@
 import { setStatus } from 'observables/janus';
 import Janus from './janus';
-import JanusPublisher from './publisher';
+import { JanusPublisher } from './publisher';
 
 export default function createJanusClient(token) {
   let janus;
@@ -35,6 +35,7 @@ export default function createJanusClient(token) {
           resolve();
         },
         error: () => {
+          setStatus('Failed to connect to Velt Voice!');
           Janus.error('Failed to connect to janus');
           reject();
         },

@@ -14,12 +14,14 @@ import {
   setUserVolumes,
   settings$,
   setInputSensitivity,
+  setInputDevice,
+  setOutputDevice,
 } from 'observables/settings';
 import nextApply from 'util/observable/next-apply';
 import { map, pluck, take } from 'rxjs/operators';
 import { setRoom, setUsername, user$ } from 'observables/user';
 import { forkJoin } from 'rxjs';
-import { janus$, setError } from 'observables/janus';
+import { janus$, setError, stopAllTracks } from 'observables/janus';
 import { nodes$, updateNode } from 'observables/nodes';
 import takeLatest from 'util/observable/take-latest';
 import {
@@ -148,6 +150,8 @@ const userSettings$ = settings$.pipe(
       'inputVolume',
       'inputThreshold',
       'volumes',
+      'inputDevice',
+      'outputDevice',
     ])
   )
 );
@@ -160,7 +164,12 @@ async function cleanUpPeerFeeds() {
 
   // Detach publisher
   const videoRoom = await takeLatest(janus$.pipe(pluck('videoRoom')));
-  if (videoRoom) await videoRoom.detach();
+  if (videoRoom) {
+    videoRoom.send({ message: { request: 'leave' } });
+    videoRoom.detach();
+    const client = await takeLatest(getActiveClient());
+    clients$.next([client]);
+  }
 }
 
 async function handleMessage(event) {
@@ -275,8 +284,14 @@ async function handleMessage(event) {
       break;
     }
     case 'updateConfig': {
-      const { inputVolume, outputVolume, inputThreshold, volumes } =
-        message.config;
+      const {
+        inputVolume,
+        outputVolume,
+        inputThreshold,
+        volumes,
+        inputDevice,
+        outputDevice,
+      } = message.config;
       let { muted, deafened } = message.config;
       console.info('Received message to update config:', message.config);
       // Convert values
@@ -293,7 +308,17 @@ async function handleMessage(event) {
             currentInputVolume,
             currentInputThreshold,
             currentVolumes,
+            currentInputDevice,
+            currentOutputDevice,
           ] = settings;
+
+          if (currentInputDevice !== inputDevice) {
+            setInputDevice(inputDevice);
+          }
+
+          if (currentOutputDevice !== outputDevice) {
+            setOutputDevice(outputDevice);
+          }
 
           if (currentInputThreshold !== inputThreshold) {
             setInputSensitivity(inputThreshold);
@@ -342,6 +367,12 @@ async function handleMessage(event) {
     default:
       break;
   }
+}
+
+export async function sendAllConfigMessages(client) {
+  const { dataChannel } = await takeLatest(janus$);
+  const { muted, deafened } = client;
+  sendConfigMessage(dataChannel, client.uuid, { muted, deafened });
 }
 
 function handleOpen(event) {

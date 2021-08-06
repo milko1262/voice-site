@@ -8,7 +8,7 @@ class SpeechNode extends AudioWorkletProcessor {
       const { data } = event;
       switch (data.type) {
         case 'speaking':
-          this.setSpeaking(data.speaking);
+          this.isSpeaking = data.speaking;
           break;
         case 'callback':
           this.on(data.callbackType, data.id);
@@ -17,10 +17,6 @@ class SpeechNode extends AudioWorkletProcessor {
           break;
       }
     };
-  }
-
-  setSpeaking(speaking) {
-    this.isSpeaking = speaking;
   }
 
   on(type, id) {
@@ -63,10 +59,13 @@ class SpeechNode extends AudioWorkletProcessor {
       // Calculate decibels (dB)
       const decibels = 20 * (Math.log(rms) / Math.log(10));
       if (decibels < threshold) {
-        if (this.isSpeaking) this.call('speech_end');
-        this.isSpeaking = false;
+        if (this.isSpeaking && Date.now() - this.startedSpeaking > 750) {
+          this.call('speech_end');
+          this.isSpeaking = false;
+        }
       } else if (!this.isSpeaking) {
         this.isSpeaking = true;
+        this.startedSpeaking = Date.now();
         this.call('speech_start');
       }
     }

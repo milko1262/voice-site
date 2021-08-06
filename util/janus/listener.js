@@ -14,6 +14,7 @@ import { forkJoin } from 'rxjs';
 import { pluck, take } from 'rxjs/operators';
 import { createSpeechNode } from 'util/audio';
 import takeLatest from 'util/observable/take-latest';
+import { sendAllConfigMessages } from 'util/switchboard/switchboard-client';
 import Janus from './janus';
 
 const userRoom$ = user$.pipe(pluck('room'));
@@ -49,6 +50,8 @@ async function addPeerClient(uuid, stream) {
   node.positionX.value = 0;
   node.positionY.value = 0;
   node.positionZ.value = 0;
+
+  sendAllConfigMessages();
 
   // Hook everything up
   audioSource

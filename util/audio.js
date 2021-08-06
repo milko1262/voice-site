@@ -1,3 +1,4 @@
+import { isNil } from 'ramda';
 import short from 'short-uuid';
 
 function enumerateMediaDevices() {

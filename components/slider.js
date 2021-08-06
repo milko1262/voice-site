@@ -68,7 +68,7 @@ const Thumb = forwardRef(
           'h-6 w-2 -top-1/4': variant === 'think',
           'h-3 w-3 -top-1': variant === 'line',
         },
-        'absolute bg-white rounded-full cursor-ew-resize'
+        'absolute bg-white rounded-full cursor-ew-resize z-20'
       )}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}

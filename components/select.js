@@ -46,18 +46,22 @@ const OptionList = ({ className, selected, values, onClick }) => (
 
 const Select = ({ className, values, selected, onSelect }) => {
   const [open, setOpen] = useState(false);
+  const close = useRef();
   const selector = useRef();
 
   function handleClickAway(event) {
     if (
-      !selector ||
-      !selector.current ||
-      selector.current.contains(event.target) ||
-      selector.current === event.target
+      (!selector ||
+        !selector.current ||
+        selector.current.contains(event.target)) &&
+      !event.target.classList.contains('selected') &&
+      (!event.target.parentElement ||
+        !event.target.parentElement.classList.contains('selected'))
     ) {
       return;
     }
 
+    close.current = true;
     setOpen(false);
     document.removeEventListener('mousedown', handleClickAway);
   }
@@ -75,6 +79,10 @@ const Select = ({ className, values, selected, onSelect }) => {
   function handleOpen(event) {
     event.preventDefault();
     if (open) return;
+    if (close.current) {
+      close.current = false;
+      return;
+    }
     openSelector();
   }
 
@@ -103,7 +111,7 @@ const Select = ({ className, values, selected, onSelect }) => {
     >
       <div
         className={clsx(
-          'p-2 flex items-center justify-between border-2 border-solid border-transparent transition-colors duration-150 bg-secondary-100 text-accent-text',
+          'p-2 flex items-center justify-between border-2 border-solid border-transparent transition-colors duration-150 bg-secondary-100 text-accent-text selected',
           {
             'rounded-md hover:border-primary-300': !open,
             'rounded-t-md border-primary-300 shadow-md': open,

@@ -1,5 +1,6 @@
 import { clone, isNil } from 'ramda';
 import { filter, pluck, take } from 'rxjs/operators';
+import { resetInputStream } from 'util/janus/publisher';
 import nextApply from 'util/observable/next-apply';
 import takeLatest from 'util/observable/take-latest';
 import { audio$ } from './audio';
@@ -44,6 +45,7 @@ function mute(muted) {
   updateSelfClient({ muted });
   janus$
     .pipe(
+      take(1),
       filter((janus) => !!janus.videoRoom && janus.videoRoom.webrtcStuff.pc)
     )
     .subscribe(({ videoRoom }) => {
@@ -56,11 +58,16 @@ function mute(muted) {
 function deafen(deafened) {
   updateSelfClient({ deafened });
   audio$
-    .pipe(filter(({ audioContext }) => !!audioContext))
-    .subscribe(({ audioContext }) => {
-      if (deafened && audioContext.state === 'running') audioContext.suspend();
-      else if (!deafened && audioContext.state === 'suspended')
+    .pipe(
+      take(1),
+      filter(({ audioContext }) => !!audioContext)
+    )
+    .subscribe(async ({ audioContext }) => {
+      if (deafened && audioContext.state === 'running') {
+        audioContext.suspend();
+      } else if (!deafened && audioContext.state === 'suspended') {
         audioContext.resume();
+      }
     });
 }
 
@@ -143,6 +150,19 @@ function setOutputVolume(volume) {
 
 function setInputDevice(inputDevice) {
   applySetting({ inputDevice });
+  resetInputStream();
+}
+
+function requestInputDevice(inputDevice) {
+  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
+    switchboardClient.requestConfigUpdate('inputDevice', inputDevice);
+  });
+}
+
+function requestOutputDevice(outputDevice) {
+  audio$.pipe(take(1)).subscribe(({ switchboardClient }) => {
+    switchboardClient.requestConfigUpdate('outputDevice', outputDevice);
+  });
 }
 
 function setOutputDevice(outputDevice) {
@@ -155,7 +175,10 @@ function toDecibel(percentage) {
 
 function setInputSensitivity(inputThreshold) {
   audio$
-    .pipe(filter(({ thresholdNode }) => !!thresholdNode))
+    .pipe(
+      take(1),
+      filter(({ thresholdNode }) => !!thresholdNode)
+    )
     .subscribe(({ thresholdNode }) => {
       const newTreshold = parseFloat(toDecibel(inputThreshold));
       if (Number.isFinite(newTreshold)) {
@@ -233,4 +256,6 @@ export {
   requestInputSensitivty,
   toDecibel,
   updateSelfClient,
+  requestInputDevice,
+  requestOutputDevice,
 };

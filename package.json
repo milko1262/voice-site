@@ -10,8 +10,7 @@
     "lint:fix": "next lint --fix",
     "prettier": "prettier --check '**/*.js'",
     "prettier:fix": "prettier --write '**/*.js'",
-    "format": "yarn prettier:fix && yarn lint:fix",
-    "prepare": "husky install"
+    "format": "yarn prettier:fix && yarn lint:fix"
   },
   "dependencies": {
     "clsx": "^1.1.1",
@@ -35,7 +34,6 @@
     "eslint-config-prettier": "^8.3.0",
     "eslint-plugin-jsx-a11y": "^6.4.1",
     "eslint-plugin-prettier": "^3.4.0",
-    "husky": "^7.0.1",
     "lint-staged": "^11.0.1",
     "postcss": "^8.3.5",
     "prettier": "^2.3.1",

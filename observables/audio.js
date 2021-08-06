@@ -16,6 +16,8 @@ const audio$ = new BehaviorSubject({
   speechNode: null,
 });
 
+const decibels$ = new BehaviorSubject(-100);
+
 const applyAudio = nextApply(audio$);
 
 function setThresholdNode(thresholdNode) {
@@ -70,6 +72,7 @@ function setInputGainNode(gainNode) {
 
 export {
   audio$,
+  decibels$,
   addListening,
   removeListening,
   setSession,

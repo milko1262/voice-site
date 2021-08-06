@@ -3,12 +3,12 @@ import { pluck as rPluck, propOr, pick } from 'ramda';
 import { pluck, distinct, map, distinctUntilChanged } from 'rxjs/operators';
 import {
   settings$,
-  setInputDevice,
   requestOutputVolume,
-  setOutputDevice,
   requestInputVolume,
   setOutputVolume,
   setInputVolume,
+  requestInputDevice,
+  requestOutputDevice,
 } from 'observables/settings';
 import Select from 'components/select';
 import Slider from 'components/slider';
@@ -100,11 +100,11 @@ function SettingsModal() {
   }
 
   function handleInputSelect(device) {
-    setInputDevice(device);
+    requestInputDevice(device);
   }
 
   function handleOutputSelect(device) {
-    setOutputDevice(device);
+    requestOutputDevice(device);
   }
 
   return (

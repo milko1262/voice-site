@@ -27,13 +27,20 @@ const simulcast2 = false;
 
 const acodec = null;
 const vcodec = null;
+var currentSource = null;
+var currentStream = null;
+var currentDestination = null;
 
-async function getStreamWithGainNode() {
+async function getStream() {
   const deviceLabel = await takeLatest(settings$.pipe(pluck('inputDevice')));
   const device = await findDeviceByLabel(deviceLabel);
-  const stream = await (!isNil(device)
+  return await (!isNil(device)
     ? getDeviceMediaStream(device)
     : getMediaStream({ audio: true, video: false }));
+}
+
+export async function getStreamWithGainNode() {
+  const stream = await getStream();
   const [audioContext, thresholdNode, inputGainNode, speechNode] =
     await takeLatest(
       audio$.pipe(
@@ -47,14 +54,24 @@ async function getStreamWithGainNode() {
         )
       )
     );
+
   const source = audioContext.createMediaStreamSource(stream);
-  const destination = audioContext.createMediaStreamDestination();
+  const destination =
+    currentDestination || audioContext.createMediaStreamDestination();
   source
     .connect(inputGainNode)
     .connect(thresholdNode)
     .connect(speechNode)
     .connect(destination);
+  currentSource = source;
+  currentStream = destination.stream;
+  currentDestination = destination;
   return destination.stream;
+}
+
+export async function resetInputStream() {
+  currentSource.disconnect();
+  await getStreamWithGainNode();
 }
 
 async function publishOwnFeed(videoRoom, useAudio) {
@@ -68,7 +85,7 @@ async function publishOwnFeed(videoRoom, useAudio) {
       videoSend: false,
       data: true,
     },
-    stream: await getStreamWithGainNode(),
+    stream: currentStream || (await getStreamWithGainNode()),
     simulcast,
     simulcast2,
     success(jsep) {
@@ -281,7 +298,7 @@ function onCleanUp() {
   setStream(null);
 }
 
-function JanusPublisher(janus) {
+export function JanusPublisher(janus) {
   this.attach = () => {
     console.info('Connected to Janus socket. Attaching plugin...');
     return new Promise((resolve, reject) => {
@@ -318,5 +335,3 @@ function JanusPublisher(janus) {
     await joinAsPublisher(room, display, token);
   };
 }
-
-export default JanusPublisher;

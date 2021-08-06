@@ -11,6 +11,7 @@ import {
   setSwitchboardClient,
   setThresholdNode,
   setSpeechNode,
+  decibels$,
 } from 'observables/audio';
 import { janus$, setClient, setStatus } from 'observables/janus';
 import { user$ } from 'observables/user';
@@ -24,11 +25,13 @@ import takeLatest from 'util/observable/take-latest';
 import createSwitchboardClient from 'util/switchboard/switchboard-client';
 import StatusModal from 'components/status-modal';
 import ErrorModal from 'components/error-modal';
+import { BehaviorSubject } from 'rxjs';
 
 const userToken$ = user$.pipe(pluck('token'));
 const audioContext$ = audio$.pipe(pluck('audioContext'));
 const janusStatus$ = janus$.pipe(pluck('status'));
 const janusError$ = janus$.pipe(pluck('error'));
+const clicked = new BehaviorSubject(false);
 
 function Home() {
   const [janusClient, setJanusClient] = useState(null);
@@ -47,7 +50,9 @@ function Home() {
 
   async function handleClickResume() {
     const audioContext = await takeLatest(audioContext$);
-    if (audioContext.state !== 'suspended') return;
+    if (audioContext.state !== 'suspended' || (await takeLatest(clicked)))
+      return;
+    clicked.next(true);
     await audioContext.resume();
   }
 
@@ -71,6 +76,11 @@ function Home() {
         audioContext,
         'input-threshold-processor'
       );
+
+      thresholdNode.port.onmessage = (event) => {
+        const { data } = event;
+        decibels$.next(data.decibels);
+      };
 
       const speechNode = createSpeechNode(audioContext);
       setSpeechNode(speechNode);
@@ -116,6 +126,7 @@ function Home() {
       console.info('Connecting to switchboard client');
       const switchboardClient = createSwitchboardClient();
       setSwitchboardClient(switchboardClient);
+      setStatus('Waiting for room assignment...');
     }
 
     connectNodes();
