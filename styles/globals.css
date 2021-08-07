@@ -3,7 +3,16 @@
 @tailwind utilities;
 
 html {
-	font-family: "Manrope", sans-serif;
-	overflow: hidden;
-	overflow-y: hidden;
+  font-family: 'Manrope', sans-serif;
+  overflow: hidden;
+  overflow-y: hidden;
+}
+
+.no-scroll {
+  -ms-overflow-style: none; /* IE and Edge */
+  scrollbar-width: none; /* Firefox */
+}
+
+.no-scroll::-webkit-scrollbar {
+  display: none;
 }

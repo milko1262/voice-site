@@ -40,7 +40,7 @@ function ClientDisplay({ client, closeSession }) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [showVolumeSlider, setShowVolumeSlider] = useState(false);
   const [showStatus, setShowStatus] = useState(true);
-  const [userVolume, setUserVolume] = useState(100);
+  const [userVolume, setUserVolume] = useState(client.volume);
   const activeDeafened = useObservable(() => activeDeafened$);
   const activeMuted = useObservable(() => activeMuted$, false);
   const [muted, setMuted] = useState(isUser ? activeMuted : client.muted);
@@ -73,7 +73,7 @@ function ClientDisplay({ client, closeSession }) {
   useEffect(() => {
     const clientVolumeSub = client.volume
       .pipe(distinctUntilChanged())
-      .subscribe(setUserVolume);
+      .subscribe((volume) => setUserVolume(Math.round(volume)));
 
     return () => {
       clientVolumeSub.unsubscribe();

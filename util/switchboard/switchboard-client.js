@@ -21,7 +21,7 @@ import nextApply from 'util/observable/next-apply';
 import { map, pluck, take } from 'rxjs/operators';
 import { setRoom, setUsername, user$ } from 'observables/user';
 import { forkJoin } from 'rxjs';
-import { janus$, setError, stopAllTracks } from 'observables/janus';
+import { janus$, sendConfigMessage, setError } from 'observables/janus';
 import { nodes$, updateNode } from 'observables/nodes';
 import takeLatest from 'util/observable/take-latest';
 import {
@@ -30,14 +30,7 @@ import {
   calculateHeadDirectionVector,
   parseStringPositions,
 } from './positions';
-
-function sendConfigMessage(dataChannel, uuid, message) {
-  dataChannel.sendDataMessage({
-    type: 'clientConfigUpdate',
-    uuid,
-    client: message,
-  });
-}
+import { setPhysicsConfig } from 'util/janus/listener';
 
 function updateUserPosition(position) {
   audio$.pipe(take(1), map(prop('audioContext'))).subscribe((audioContext) => {
@@ -184,6 +177,10 @@ async function handleMessage(event) {
   }
 
   switch (message.cmd) {
+    case 'physics':
+      const physicsConfig = message.config;
+      setPhysicsConfig(physicsConfig);
+      break;
     case 'info': {
       const {
         uuid: defaultUUID,
@@ -266,6 +263,8 @@ async function handleMessage(event) {
       const { room } = message;
       const { client } = await takeLatest(janus$);
       const { uuid, token } = await takeLatest(user$);
+
+      if (message.physics) setPhysicsConfig(message.physics);
 
       // Remove any previously attached peers
       await cleanUpPeerFeeds();
@@ -367,12 +366,6 @@ async function handleMessage(event) {
     default:
       break;
   }
-}
-
-export async function sendAllConfigMessages(client) {
-  const { dataChannel } = await takeLatest(janus$);
-  const { muted, deafened } = client;
-  sendConfigMessage(dataChannel, client.uuid, { muted, deafened });
 }
 
 function handleOpen(event) {

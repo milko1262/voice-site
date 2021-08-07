@@ -40,7 +40,7 @@ const defaultClientOptions = {
  */
 function createClient(options = {}) {
   const client = mergeRight(defaultClientOptions, options);
-  client.volume = new BehaviorSubject(100);
+  client.volume = new BehaviorSubject(options.volume);
   client.update = new BehaviorSubject({});
   return client;
 }

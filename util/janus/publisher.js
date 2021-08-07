@@ -19,7 +19,7 @@ import {
 } from 'util/audio';
 import { audio$ } from 'observables/audio';
 import Janus from './janus';
-import attachToRemoteFeed from './listener';
+import { attachToRemoteFeed } from './listener';
 import createConfigChannel from './config-channel';
 
 const simulcast = false;
@@ -316,13 +316,6 @@ export function JanusPublisher(janus) {
         iceState: onIceState,
         mediaState: onMediaState,
         webrtcState: onWebrtcState,
-        ondataopen: (label, protocol) => {
-          console.info(`Opened channel ${label} using protocol ${protocol}`);
-        },
-        ondata: (data, label) => {
-          console.info(`Got data from channel ${label}`);
-          console.info('Data:', data);
-        },
         onmessage: onMessage,
         onlocalstream: onLocalStream,
         oncleanup: onCleanUp,

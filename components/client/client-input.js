@@ -63,7 +63,9 @@ function PeerInput({ client, setShowVolumeSlider, volume }) {
         min={0}
         max={200}
         thumb={false}
-        onChange={(newVolume) => setVolumeClient(client, newVolume / 100.0)}
+        onChange={(newVolume) =>
+          setVolumeClient(client, newVolume / 100.0, client.uuid)
+        }
         onComplete={handlePeerVolumeChange}
       />
     </div>

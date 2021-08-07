@@ -123,10 +123,10 @@ const Select = ({ className, values, selected, onSelect }) => {
       </div>
       <OptionList
         className={clsx(
-          'absolute border-l-2 border-r-2 border-b-2 rounded-b-md border-primary-300 w-full overflow-hidden z-10',
+          'no-scroll overflow-x-hidden overflow-scroll absolute border-l-2 border-r-2 border-b-2 rounded-b-md border-primary-300 w-full',
           {
-            'max-h-0 border-opacity-0': !open,
-            'max-h-screen shadow-md': open,
+            'max-h-0 border-opacity-0 z-40': !open,
+            'max-h-40 shadow-md z-50': open,
           }
         )}
         values={values}

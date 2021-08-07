@@ -5,21 +5,29 @@ import {
   removeClient,
   updateClient,
 } from 'observables/clients';
-import { addFeed, findFeedById, janus$ } from 'observables/janus';
+import {
+  addFeed,
+  findFeedById,
+  janus$,
+  sendAllConfigMessages,
+} from 'observables/janus';
 import { addNode, removeNode } from 'observables/nodes';
-import { settings$, setUserVolumes } from 'observables/settings';
+import {
+  settings$,
+  setUserVolumes,
+  setVolumeClient,
+} from 'observables/settings';
 import { user$ } from 'observables/user';
-import { isEmpty, isNil } from 'ramda';
+import { isNil, mergeRight, props, isEmpty } from 'ramda';
 import { forkJoin } from 'rxjs';
 import { pluck, take } from 'rxjs/operators';
 import { createSpeechNode } from 'util/audio';
 import takeLatest from 'util/observable/take-latest';
-import { sendAllConfigMessages } from 'util/switchboard/switchboard-client';
 import Janus from './janus';
 
 const userRoom$ = user$.pipe(pluck('room'));
 
-const audioPhysicsConfig = {
+var audioPhysicsConfig = {
   directionalAudio: true,
   panningModel: 'HRTF', // human head
   distanceModel: 'inverse', // inverse, linear, or exponential
@@ -27,6 +35,11 @@ const audioPhysicsConfig = {
   rolloffFactor: 0.5, // higher means faster volume loss
   refDistance: 1, // reference distance for reducing volume
 };
+
+export function setPhysicsConfig(config) {
+  if (!isNil(config))
+    audioPhysicsConfig = mergeRight(audioPhysicsConfig, config);
+}
 
 async function addPeerClient(uuid, stream) {
   if (!isNil(await findClient(uuid))) {
@@ -38,9 +51,8 @@ async function addPeerClient(uuid, stream) {
   const userSpecificGainNode = audioContext.createGain();
   const speechNode = createSpeechNode(audioContext);
   const audioSource = audioContext.createMediaStreamSource(stream);
-  const settings = await takeLatest(settings$);
-  const volume = settings.volumes[uuid] || 1;
-  setUserVolumes(settings.volumes);
+  const { volumes } = await takeLatest(settings$);
+  const volume = volumes[uuid] || 1;
   const node = new PannerNode(audioContext, audioPhysicsConfig);
   userSpecificGainNode.gain.setValueAtTime(volume, audioContext.currentTime);
 
@@ -50,8 +62,6 @@ async function addPeerClient(uuid, stream) {
   node.positionX.value = 0;
   node.positionY.value = 0;
   node.positionZ.value = 0;
-
-  sendAllConfigMessages();
 
   // Hook everything up
   audioSource
@@ -64,7 +74,17 @@ async function addPeerClient(uuid, stream) {
   addNode({ uuid, node });
 
   // Create and display client
-  addClient({ uuid, stream, userSpecificGainNode, speechNode });
+  const client = await addClient({
+    uuid,
+    stream,
+    userSpecificGainNode,
+    speechNode,
+    volume: volume * 100.0,
+  });
+
+  setVolumeClient(client, volume, uuid);
+
+  setTimeout(() => sendAllConfigMessages(client), 500);
 }
 
 function subscribeToFeed(remoteFeed, id, privateId, room, video) {
@@ -113,7 +133,7 @@ function answerSDP(remoteFeed, jsep, room) {
   });
 }
 
-export default function attachToRemoteFeed(id, video) {
+export function attachToRemoteFeed(id, video) {
   forkJoin([userRoom$.pipe(take(1)), janus$.pipe(take(1))]).subscribe(
     ([room, { client: janus, privateId }]) => {
       const localVideo = video?.toUpperCase();

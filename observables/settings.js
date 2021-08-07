@@ -207,24 +207,24 @@ async function requestUserVolume(uuid, volume) {
     });
 }
 
-async function setVolumeClient(client, volume) {
+async function setVolumeClient(client, volume, uuid) {
+  const { volumes } = await takeLatest(settings$);
+  volumes[uuid] = volume;
   if (isNil(client) || !client.userSpecificGainNode) return;
   const activeUserUUID = await takeLatest(user$.pipe(pluck('uuid')));
   if (activeUserUUID === client.uuid) return;
   const { audioContext } = await takeLatest(audio$);
-  const { volumes } = await takeLatest(settings$);
   client.volume.next(volume * 100.0);
   console.log(`Set volume: ${volume}`, client);
   client.userSpecificGainNode.gain.setValueAtTime(
     volume,
     audioContext.currentTime
   );
-  volumes[client.uuid] = volume;
 }
 
 async function setVolume(uuid, volume) {
   const client = await findClient(uuid);
-  return setVolumeClient(client, volume);
+  return setVolumeClient(client, volume, uuid);
 }
 
 async function setUserVolumes(newVolumes) {

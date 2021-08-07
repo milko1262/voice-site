@@ -90,6 +90,22 @@ function setDataChannel(dataChannel) {
   applyJanus({ dataChannel });
 }
 
+async function sendAllConfigMessages(client) {
+  const { dataChannel } = await takeLatest(janus$);
+  sendConfigMessage(dataChannel, client.uuid, {
+    muted: client.muted || false,
+    deafened: client.deafened || false,
+  });
+}
+
+function sendConfigMessage(dataChannel, uuid, message) {
+  dataChannel.sendDataMessage({
+    type: 'clientConfigUpdate',
+    uuid,
+    client: message,
+  });
+}
+
 export {
   janus$,
   setClient,
@@ -98,10 +114,12 @@ export {
   setPrivateId,
   setStream,
   setStatus,
+  sendAllConfigMessages,
   setError,
   addFeed,
   removeFeed,
   findFeedById,
   stopAllTracks,
+  sendConfigMessage,
   setDataChannel,
 };
